@@ -7,11 +7,59 @@ from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse
 from pydantic import BaseModel
 
+import json
 import sys
 sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
-from backend.paths import get_static_dir
+from backend.paths import get_static_dir, get_config_path
 from backend import db
 from backend import printer
+
+DEFAULT_UI_BUTTONS = {
+    "reorder": False,
+    "discounts": True,
+    "surcharge": False,
+    "hold": True,
+    "details": False,
+    "weight": False,
+    "pager": False,
+    "credit": False,
+    "discount_order": False,
+    "misc": False
+}
+
+def get_ui_buttons_config() -> Dict[str, bool]:
+    cfg_path = get_config_path()
+    result = dict(DEFAULT_UI_BUTTONS)
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+                saved = data.get("ui_buttons")
+                if isinstance(saved, dict):
+                    for k in result.keys():
+                        if k in saved:
+                            result[k] = bool(saved[k])
+        except Exception:
+            pass
+    return result
+
+def save_ui_buttons_config(buttons: Dict[str, bool]) -> Dict[str, bool]:
+    cfg_path = get_config_path()
+    data = {}
+    if os.path.exists(cfg_path):
+        try:
+            with open(cfg_path, "r", encoding="utf-8") as f:
+                data = json.load(f)
+        except Exception:
+            data = {}
+    merged = get_ui_buttons_config()
+    for k in merged.keys():
+        if k in buttons:
+            merged[k] = bool(buttons[k])
+    data["ui_buttons"] = merged
+    with open(cfg_path, "w", encoding="utf-8") as f:
+        json.dump(data, f, indent=2)
+    return merged
 
 app = FastAPI(title="Aldelo Comandero Móvil API", version="1.0.0")
 
@@ -64,7 +112,11 @@ class CreateOrderRequest(BaseModel):
     table_id: int
     employee_id: int
     guests: int
+    customer_name: Optional[str] = None
     items: List[OrderLineItem]
+
+class CustomerNameRequest(BaseModel):
+    customer_name: str = ""
 
 @app.get("/")
 def read_root():
@@ -97,8 +149,24 @@ def get_info():
         "station_id": station_id,
         "database_name": db_name,
         "database_path": db_path,
-        "mobile_url": f"http://{ip}:8000"
+        "mobile_url": f"http://{ip}:8000",
+        "ui_buttons": get_ui_buttons_config()
     }
+
+class UiButtonsRequest(BaseModel):
+    buttons: Dict[str, bool]
+
+@app.get("/api/backoffice/ui-buttons")
+def api_get_ui_buttons():
+    return {"buttons": get_ui_buttons_config()}
+
+@app.post("/api/backoffice/ui-buttons")
+def api_save_ui_buttons(req: UiButtonsRequest):
+    try:
+        saved = save_ui_buttons_config(req.buttons)
+        return {"success": True, "buttons": saved}
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
 
 class VoidItemsRequest(BaseModel):
     transaction_ids: List[int] = []
@@ -351,6 +419,55 @@ def test_printers():
     res = printer.print_test_ticket()
     return {"results": res}
 
+class SplitOrderRequest(BaseModel):
+    splits: List[List[int]]  # list of new checks, each containing transaction IDs to move
+
+@app.post("/api/orders/{order_id}/split")
+def split_order_endpoint(order_id: int, req: SplitOrderRequest):
+    try:
+        return db.split_order(order_id, req.splits)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class ApplyDiscountRequest(BaseModel):
+    mode: str  # "order" | "item" | "cash"
+    discount_id: Optional[int] = None
+    cash_amount: Optional[float] = None
+    tx_id: Optional[int] = None
+    employee_id: int = 1
+
+@app.get("/api/discounts")
+def get_discounts():
+    try:
+        return db.get_discounts()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.post("/api/orders/{order_id}/discount")
+def apply_discount(order_id: int, req: ApplyDiscountRequest):
+    try:
+        return db.apply_order_discount(
+            order_id=order_id,
+            mode=req.mode,
+            discount_id=req.discount_id,
+            cash_amount=req.cash_amount,
+            tx_id=req.tx_id,
+            employee_id=req.employee_id
+        )
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+@app.get("/api/modifiers")
+def get_all_modifiers():
+    try:
+        return db.get_all_modifiers()
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/tables/{table_id}/checks")
 def get_table_checks(table_id: int):
     return db.get_table_checks(table_id)
@@ -365,6 +482,15 @@ def print_all_checks(table_id: int):
     count = printer.print_table_all_checks(table_id)
     return {"success": True, "count": count}
 
+@app.post("/api/orders/{order_id}/customer-name")
+def set_order_customer_name(order_id: int, req: CustomerNameRequest):
+    try:
+        return db.update_order_customer_name(order_id, req.customer_name)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.post("/api/orders")
 def post_order(req: CreateOrderRequest):
     if not req.items:
@@ -373,13 +499,16 @@ def post_order(req: CreateOrderRequest):
         items_dict = [it.dict() for it in req.items]
         if req.order_id:
             res = db.add_items_to_order(req.order_id, items_dict)
+            if req.customer_name is not None:
+                db.update_order_customer_name(req.order_id, req.customer_name)
             target_order_id = req.order_id
         else:
             res = db.create_order(
                 table_id=req.table_id,
                 employee_id=req.employee_id,
                 guests=req.guests,
-                items=items_dict
+                items=items_dict,
+                customer_name=req.customer_name
             )
             target_order_id = res["order_id"]
 

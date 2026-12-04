@@ -16,7 +16,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <link rel="stylesheet" href="/static/css/style.css?v=30">
+  <link rel="stylesheet" href="/static/css/style.css?v=39">
 </head>
 <body>
 
@@ -124,6 +124,7 @@
         <div class="bo-tab-pill" id="bo-tab-kitchen-bar" onclick="app.switchBoMainTab('kitchen-bar')">Cocina/Bar</div>
         <div class="bo-tab-pill" id="bo-tab-label" onclick="app.switchBoMainTab('label')">Impresora de etiquetas</div>
         <div class="bo-tab-pill" id="bo-tab-report" onclick="app.switchBoMainTab('report')">Impresora de reportes</div>
+        <div class="bo-tab-pill" id="bo-tab-ui-buttons" onclick="app.switchBoMainTab('ui-buttons')">Botones Comandero</div>
         <div class="bo-tab-pill" id="bo-tab-other" onclick="app.switchBoMainTab('other')">Otros</div>
       </div>
 
@@ -274,7 +275,45 @@
           </div>
         </div>
 
-        <!-- ================= PANEL 3: PLACEHOLDER OTRAS PESTAÑAS ================= -->
+        <!-- ================= PANEL 3: BOTONES COMANDERO (ACTIVAR / OCULTAR) ================= -->
+        <div id="bo-panel-ui-buttons" style="display: none;">
+          <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
+              <div>
+                <h3 style="margin: 0; font-size: 16px; color: #003366;">Visibilidad de Botones en Pantalla de Comanda</h3>
+                <p style="margin: 4px 0 0; font-size: 12px; color: #555;">Activa o desactiva los botones que deseas mostrar a los meseros. Se aplica a todas las tablets.</p>
+              </div>
+              <div style="display: flex; gap: 8px;">
+                <button type="button" class="bo-btn" style="padding: 6px 12px; font-size: 12px; background: #e8f5e9; color: #1b5e20; border: 1px solid #81c784;" onclick="app.setBoUiButtonsPreset('all')">Activar todos</button>
+                <button type="button" class="bo-btn" style="padding: 6px 12px; font-size: 12px; background: #fff3e0; color: #e65100; border: 1px solid #ffb74d;" onclick="app.setBoUiButtonsPreset('default')">Solo esenciales</button>
+              </div>
+            </div>
+
+            <div style="display: grid; grid-template-columns: repeat(auto-fit, minmax(240px, 1fr)); gap: 16px;">
+              <!-- Columna lateral -->
+              <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px;">
+                <div style="font-weight: bold; font-size: 13px; color: #1e293b; margin-bottom: 10px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px;">Columna Lateral de Acciones</div>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-reorder"> Re-ordenar</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-discounts"> Descuentos</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-surcharge"> Sobrecargo</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-hold"> Esperar</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-details"> Detalles</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-weight"> Peso</label>
+              </div>
+
+              <!-- Barra inferior -->
+              <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px;">
+                <div style="font-weight: bold; font-size: 13px; color: #1e293b; margin-bottom: 10px; border-bottom: 1px solid #cbd5e1; padding-bottom: 6px;">Barra Inferior</div>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-pager"> Alertador (pager)</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-credit"> Crédito</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-discount_order"> Descontar la orden</label>
+                <label class="bo-chk-item"><input type="checkbox" id="bo-ui-misc"> Misc</label>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= PANEL 4: PLACEHOLDER OTRAS PESTAÑAS ================= -->
         <div id="bo-panel-placeholder" style="display: none; padding: 40px; text-align: center; color: #666;">
           <h3 id="bo-placeholder-title" style="color: #333; margin-bottom: 8px;">Configuración de Estación</h3>
           <p id="bo-placeholder-desc" style="font-size: 14px;">Esta opción está administrada directamente desde Aldelo For Restaurants POS.</p>
@@ -732,9 +771,13 @@
   <section id="screen-guests" class="screen">
     <div class="pin-screen-container guests-keypad">
       <div class="pin-header" style="color: #ff9800;">Ingrese Total de Personas</div>
-      <div class="pin-display-box" id="guests-display" style="border-color: #ff9800; color: #ff9800;">4</div>
 
-      <div class="keypad-grid" style="margin-top: 16px;">
+      <div class="guests-input-row">
+        <div class="guests-display-box" id="guests-display">4</div>
+        <button class="guests-backspace-btn" onclick="app.guestBackspace()" title="Borrar">⌫</button>
+      </div>
+
+      <div class="keypad-grid" style="margin-top: 14px;">
         <button class="key-btn" onclick="app.guestPress('7')">7</button>
         <button class="key-btn" onclick="app.guestPress('8')">8</button>
         <button class="key-btn" onclick="app.guestPress('9')">9</button>
@@ -747,13 +790,17 @@
         <button class="key-btn" onclick="app.guestPress('2')">2</button>
         <button class="key-btn" onclick="app.guestPress('3')">3</button>
 
-        <button class="key-btn btn-clear" onclick="app.guestClear()">✕</button>
+        <button class="key-btn btn-clear" onclick="app.guestClear()" title="Limpiar">
+          <span class="guests-x-circle">✕</span>
+        </button>
         <button class="key-btn" onclick="app.guestPress('0')">0</button>
-        <button class="key-btn btn-check" onclick="app.confirmGuests()">✓</button>
+        <button class="key-btn btn-check" onclick="app.confirmGuests()" title="Aceptar">
+          <span class="guests-check-circle">✓</span>
+        </button>
       </div>
 
       <div style="margin-top: 20px;">
-        <button class="room-tab-btn" style="background: #455a64;" onclick="app.showScreen('screen-tables')">Volver a Mesas</button>
+        <button class="room-tab-btn" id="btn-guests-back" style="background: #455a64;" onclick="app.cancelGuests()">Volver a Mesas</button>
       </div>
     </div>
   </section>
@@ -786,12 +833,12 @@
         <button class="ac-btn" onclick="app.actionModifiers()">Modificadores</button>
         <button class="ac-btn" id="btn-action-quantity" onclick="app.actionQuantity()">Cantidad</button>
         <button class="ac-btn ac-btn-cancel" onclick="app.openCancelItemFlow()">Cancelar</button>
-        <button class="ac-btn" onclick="app.actionReorder()">Re-ordenar</button>
-        <button class="ac-btn" onclick="app.actionDiscount()">Descuentos</button>
-        <button class="ac-btn" onclick="app.actionSurcharge()">Sobrecargo</button>
-        <button class="ac-btn" onclick="app.actionHold()">Esperar</button>
-        <button class="ac-btn" onclick="app.actionDetails()">Detalles</button>
-        <button class="ac-btn" onclick="app.actionWeight()">Peso</button>
+        <button class="ac-btn" data-ui-btn="reorder" onclick="app.actionReorder()">Re-ordenar</button>
+        <button class="ac-btn" data-ui-btn="discounts" onclick="app.actionDiscount()">Descuentos</button>
+        <button class="ac-btn" data-ui-btn="surcharge" onclick="app.actionSurcharge()">Sobrecargo</button>
+        <button class="ac-btn" data-ui-btn="hold" onclick="app.actionHold()">Esperar</button>
+        <button class="ac-btn" data-ui-btn="details" onclick="app.actionDetails()">Detalles</button>
+        <button class="ac-btn" data-ui-btn="weight" onclick="app.actionWeight()">Peso</button>
         <button class="ac-btn" onclick="app.actionSplit()">Dividido</button>
         <button class="ac-btn" onclick="app.actionCombine()">Combinar</button>
       </aside>
@@ -819,6 +866,9 @@
           <div class="ticket-meta-line">
             <span id="ticket-table-title">Mesa: 21</span>
             <span id="ticket-guests-title">Personas: 4</span>
+          </div>
+          <div class="ticket-meta-line" id="ticket-customer-row" style="display: none;">
+            <span id="ticket-customer-title"></span>
           </div>
           <div class="ticket-meta-divider"></div>
         </div>
@@ -863,11 +913,11 @@
       <button class="btn-ord-act" onclick="app.promptChangeGuests()">Personas</button>
       <button class="btn-ord-act" onclick="app.showScreen('screen-tables')">Mesa</button>
       <div class="btn-ord-act btn-ord-empty"></div>
-      <button class="btn-ord-act" onclick="app.showToast('Nombre del cliente')">Nombre<br>del cliente</button>
-      <button class="btn-ord-act" onclick="app.showToast('Alertador (pager) activado')">Alertador<br>(pager)</button>
-      <button class="btn-ord-act" onclick="app.showToast('Crédito')">Crédito</button>
-      <button class="btn-ord-act" onclick="app.showToast('Descontar la orden')">Descontar<br>la orden</button>
-      <button class="btn-ord-act" onclick="app.showToast('Misc')">Misc</button>
+      <button class="btn-ord-act" onclick="app.openCustomerNameModal()">Nombre<br>del cliente</button>
+      <button class="btn-ord-act" data-ui-btn="pager" onclick="app.showToast('Alertador (pager) activado')">Alertador<br>(pager)</button>
+      <button class="btn-ord-act" data-ui-btn="credit" onclick="app.showToast('Crédito')">Crédito</button>
+      <button class="btn-ord-act" data-ui-btn="discount_order" onclick="app.openDiscountSelectModal('order')">Descontar<br>la orden</button>
+      <button class="btn-ord-act" data-ui-btn="misc" onclick="app.showToast('Misc')">Misc</button>
       <button class="btn-ord-act btn-ord-cadena" onclick="app.submitOrderToKitchen(true)">Cadena</button>
       <button class="btn-ord-act btn-ord-listo" id="btn-submit-order" onclick="app.submitOrderToKitchen(false)">Listo</button>
     </div>
@@ -978,9 +1028,12 @@
     </div>
   </div>
 
-  <!-- MODAL RAZÓN DE LA CANCELACIÓN (CLON EXACTO ALDELO CON TECLADO) -->
+  <!-- MODAL RAZÓN DE LA CANCELACIÓN / NOMBRE DEL CLIENTE (CLON EXACTO ALDELO CON TECLADO) -->
   <div class="modal-overlay aldelo-qty-overlay aldelo-reason-overlay" id="modal-cancel-reason">
-    <div class="aldelo-qty-title-badge aldelo-reason-badge">Razón de la<br>cancelación</div>
+    <div class="aldelo-qty-title-badge aldelo-reason-badge" id="aldelo-reason-badge">Razón de la<br>cancelación</div>
+    <button type="button" class="aldelo-kbd-close-btn" id="aldelo-kbd-close-btn" onclick="app.reasonCancel()" title="Cerrar">
+      <span class="aldelo-kbd-close-x">✕</span>
+    </button>
     <div class="aldelo-reason-container">
       <div class="aldelo-reason-input-wrap">
         <input type="text" id="cancel-reason-input" class="aldelo-reason-input" autocomplete="off" placeholder="Escriba la razón de la cancelación..." />
@@ -1097,6 +1150,251 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js?v=31"></script>
+  <!-- PANTALLA / MODAL SELECTOR DE MODIFICADORES (CLON EXACTO ALDELO POS) -->
+  <div class="modal-overlay aldelo-modsel-overlay" id="modal-modifier-selector">
+    <div class="modsel-topbar">
+      <div class="modsel-title-box">Selector de<br>modificadores</div>
+      <div class="modsel-top-actions">
+        <button type="button" class="modsel-top-btn" id="modsel-btn-2x" onclick="app.modSelToggleMultiplier(2)">2x</button>
+        <button type="button" class="modsel-top-btn" id="modsel-btn-3x" onclick="app.modSelToggleMultiplier(3)">3x</button>
+        <button type="button" class="modsel-top-btn modsel-top-btn-sm" onclick="app.modSelChangePrice()">Cambiar<br>precio del<br>modificador</button>
+        <button type="button" class="modsel-top-btn modsel-top-btn-sm" onclick="app.modSelManualEntry()">Entrada<br>manual</button>
+        <button type="button" class="modsel-top-btn modsel-top-btn-ok" onclick="app.closeModifierSelector()" title="Aceptar">
+          <span class="modsel-ok-circle">✓</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="modsel-body">
+      <!-- COLUMNA 1: FILTRO ALFABÉTICO -->
+      <div class="modsel-alpha-col">
+        <button type="button" class="modsel-alpha-all active" id="modsel-alpha-ALL" onclick="app.modSelSetLetter('ALL')">Todos</button>
+        <div class="modsel-alpha-grid" id="modsel-alpha-grid">
+          <button type="button" class="modsel-alpha-btn" data-letter="@" onclick="app.modSelSetLetter('@')">@</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="#" onclick="app.modSelSetLetter('#')">#</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="A" onclick="app.modSelSetLetter('A')">A</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="N" onclick="app.modSelSetLetter('N')">N</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="B" onclick="app.modSelSetLetter('B')">B</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="O" onclick="app.modSelSetLetter('O')">O</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="C" onclick="app.modSelSetLetter('C')">C</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="P" onclick="app.modSelSetLetter('P')">P</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="D" onclick="app.modSelSetLetter('D')">D</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="Q" onclick="app.modSelSetLetter('Q')">Q</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="E" onclick="app.modSelSetLetter('E')">E</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="R" onclick="app.modSelSetLetter('R')">R</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="F" onclick="app.modSelSetLetter('F')">F</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="S" onclick="app.modSelSetLetter('S')">S</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="G" onclick="app.modSelSetLetter('G')">G</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="T" onclick="app.modSelSetLetter('T')">T</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="H" onclick="app.modSelSetLetter('H')">H</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="U" onclick="app.modSelSetLetter('U')">U</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="I" onclick="app.modSelSetLetter('I')">I</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="V" onclick="app.modSelSetLetter('V')">V</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="J" onclick="app.modSelSetLetter('J')">J</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="W" onclick="app.modSelSetLetter('W')">W</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="K" onclick="app.modSelSetLetter('K')">K</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="X" onclick="app.modSelSetLetter('X')">X</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="L" onclick="app.modSelSetLetter('L')">L</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="Y" onclick="app.modSelSetLetter('Y')">Y</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="M" onclick="app.modSelSetLetter('M')">M</button>
+          <button type="button" class="modsel-alpha-btn" data-letter="Z" onclick="app.modSelSetLetter('Z')">Z</button>
+        </div>
+      </div>
+
+      <!-- COLUMNA 2: ACCIONES DE MODIFICADOR -->
+      <div class="modsel-actions-col">
+        <button type="button" class="modsel-act-btn" data-mod-action="NO" onclick="app.modSelSetAction('NO')">No...</button>
+        <button type="button" class="modsel-act-btn" data-mod-action="LIGERO" onclick="app.modSelSetAction('LIGERO')">Ligero...</button>
+        <button type="button" class="modsel-act-btn" data-mod-action="EXTRA" onclick="app.modSelSetAction('EXTRA')">Extra...</button>
+        <button type="button" class="modsel-act-btn active" data-mod-action="AGREGAR" onclick="app.modSelSetAction('AGREGAR')">Agregar...</button>
+        <button type="button" class="modsel-act-btn" data-mod-action="INTERCAMBIAR" onclick="app.modSelSetAction('INTERCAMBIAR')">Intercambiar...</button>
+        <button type="button" class="modsel-act-btn" data-mod-action="TODOS" onclick="app.modSelSetAction('TODOS')">Todos...</button>
+      </div>
+
+      <!-- CENTRO: GRILLA DE MODIFICADORES -->
+      <div class="modsel-center-grid" id="modsel-modifiers-grid"></div>
+
+      <!-- DERECHA: ARTÍCULOS ORDENADOS + MODIFICADORES APLICADOS -->
+      <div class="modsel-right-col">
+        <div class="modsel-right-header">Artículos ordenados</div>
+        <div class="modsel-ordered-list" id="modsel-ordered-list"></div>
+        <div class="modsel-nav-row">
+          <button type="button" class="modsel-nav-btn" onclick="app.modSelScrollItems(-1)">▲</button>
+          <button type="button" class="modsel-nav-btn modsel-nav-mid" onclick="app.modSelRemoveSelectedMod()" title="Quitar modificador seleccionado">Quitar</button>
+          <button type="button" class="modsel-nav-btn" onclick="app.modSelScrollItems(1)">▼</button>
+        </div>
+        <div class="modsel-applied-list" id="modsel-applied-list"></div>
+        <div class="modsel-nav-row">
+          <button type="button" class="modsel-nav-btn" onclick="app.modSelScrollApplied(-1)">▲</button>
+          <button type="button" class="modsel-nav-btn modsel-nota-btn" onclick="app.modSelAddNote()">NOTA</button>
+          <button type="button" class="modsel-nav-btn" onclick="app.modSelScrollApplied(1)">▼</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- MODAL ALERTA: MODIFICADORES YA ENVIADOS NO PUEDEN SER CAMBIADOS (CLON EXACTO ALDELO) -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-modlocked-overlay" id="modal-mod-locked">
+    <div class="aldelo-qty-title-badge aldelo-modlocked-badge">
+      Los modificadores<br>del platillo/bebida<br>no pueden ser<br>cambiados
+    </div>
+    <div class="aldelo-modlocked-center">
+      <div class="aldelo-modlocked-box">
+        <p>Los modificadores del platillo/bebida ya enviados no pueden ser cambiados.</p>
+        <p>Cancele el platillo/bebida y vuelvalo a ordenar con las modificaciones nuevas.</p>
+      </div>
+      <button type="button" class="aldelo-modlocked-ok-btn" onclick="app.closeModLockedModal()" title="Aceptar">
+        <span class="modsel-ok-circle">✓</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- =======================================================
+       MODALES DESCUENTOS (CLON EXACTO ALDELO POS - 4 VENTANAS)
+       ======================================================= -->
+
+  <!-- 1. TIPO DE DESCUENTO -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-disc-overlay" id="modal-discount-type">
+    <div class="aldelo-qty-title-badge aldelo-disc-badge">Tipo de descuento</div>
+    <button type="button" class="aldelo-disc-ok-top" onclick="app.closeDiscountTypeModal()" title="Cerrar">
+      <span class="modsel-ok-circle">✓</span>
+    </button>
+    <div class="aldelo-disc-type-row">
+      <button type="button" class="aldelo-disc-type-card" onclick="app.openDiscountSelectModal('order')">
+        <svg viewBox="0 0 64 64" width="46" height="46">
+          <path d="M16 10 L44 10 L44 48 L38 44 L32 48 L26 44 L20 48 L16 44 Z" fill="none" stroke="#90caf9" stroke-width="3.5" stroke-linejoin="round"/>
+          <line x1="22" y1="20" x2="38" y2="20" stroke="#90caf9" stroke-width="3"/>
+          <line x1="22" y1="28" x2="34" y2="28" stroke="#90caf9" stroke-width="3"/>
+          <circle cx="44" cy="42" r="11" fill="#90caf9"/>
+          <text x="44" y="47" text-anchor="middle" font-size="14" font-weight="900" fill="#000">%</text>
+        </svg>
+        <span>Descontar la orden</span>
+      </button>
+
+      <button type="button" class="aldelo-disc-type-card" onclick="app.openDiscountItemsModal()">
+        <svg viewBox="0 0 64 64" width="46" height="46">
+          <circle cx="30" cy="32" r="20" fill="#ffee58"/>
+          <path d="M22 20 L22 44 M18 20 L18 29 C18 32 26 32 26 29 L26 20 M36 20 L36 44 M36 20 C41 20 41 32 36 32" stroke="#000" stroke-width="2.8" fill="none" stroke-linecap="round"/>
+          <circle cx="46" cy="44" r="10" fill="#ffee58" stroke="#000" stroke-width="2"/>
+          <text x="46" y="49" text-anchor="middle" font-size="13" font-weight="900" fill="#000">%</text>
+        </svg>
+        <span>Descontar artículo</span>
+      </button>
+
+      <button type="button" class="aldelo-disc-type-card" onclick="app.openDiscountCashModal()">
+        <svg viewBox="0 0 64 64" width="46" height="46">
+          <rect x="10" y="18" width="40" height="24" rx="3" fill="none" stroke="#29b6f6" stroke-width="3.5"/>
+          <circle cx="30" cy="30" r="6" fill="none" stroke="#29b6f6" stroke-width="3"/>
+          <circle cx="46" cy="42" r="11" fill="#29b6f6"/>
+          <text x="46" y="47" text-anchor="middle" font-size="14" font-weight="900" fill="#000">%</text>
+        </svg>
+        <span>Descuento en<br>efectivo</span>
+      </button>
+    </div>
+  </div>
+
+  <!-- 2. SELECCIONE EL DESCUENTO -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-disc-overlay aldelo-disc-list-overlay" id="modal-discount-select">
+    <div class="aldelo-qty-title-badge aldelo-disc-badge">Selecione el<br>descuento</div>
+    <button type="button" class="aldelo-disc-ok-top" onclick="app.closeDiscountSelectModal()" title="Cerrar">
+      <span class="modsel-ok-circle">✓</span>
+    </button>
+    <div class="aldelo-disc-cards-grid" id="discount-select-grid"></div>
+  </div>
+
+  <!-- 3. DESCONTAR ARTÍCULOS -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-disc-overlay aldelo-disc-list-overlay" id="modal-discount-items">
+    <div class="aldelo-qty-title-badge aldelo-disc-badge">Descontar artículos</div>
+    <button type="button" class="aldelo-disc-ok-top" onclick="app.closeDiscountItemsModal()" title="Cerrar">
+      <span class="modsel-ok-circle">✓</span>
+    </button>
+    <div class="aldelo-disc-cards-grid" id="discount-items-grid"></div>
+  </div>
+
+  <!-- 4. INGRESE LA CANTIDAD DEL DESCUENTO (EFECTIVO) -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-disc-overlay" id="modal-discount-cash">
+    <div class="aldelo-qty-title-badge aldelo-disc-badge">Ingrese la cantidad<br>del descuento</div>
+    <div class="aldelo-qty-center">
+      <div class="aldelo-qty-input-row">
+        <div class="aldelo-qty-display" id="discount-cash-display"></div>
+        <button type="button" class="aldelo-qty-backspace-btn" onclick="app.discountCashBackspace()" title="Borrar">⌫</button>
+      </div>
+      <div class="aldelo-qty-keypad">
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('7')">7</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('8')">8</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('9')">9</button>
+
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('4')">4</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('5')">5</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('6')">6</button>
+
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('1')">1</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('2')">2</button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('3')">3</button>
+
+        <button type="button" class="aldelo-qty-key aldelo-qty-key-cancel" onclick="app.closeDiscountCashModal()" title="Cancelar">
+          <span class="aldelo-qty-x-circle">✕</span>
+        </button>
+        <button type="button" class="aldelo-qty-key" onclick="app.discountCashPress('0')">0</button>
+        <button type="button" class="aldelo-qty-key aldelo-qty-key-ok" onclick="app.confirmDiscountCash()" title="Aceptar">✓</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================
+       MODAL DIVIDIR LA ORDEN (CLON EXACTO ALDELO POS)
+       ======================================================= -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-split-overlay" id="modal-split-order">
+    <div class="split-topbar">
+      <div class="split-title-box">Dividir la orden</div>
+      <div class="split-count-box" id="split-check-count">1</div>
+
+      <div class="split-top-actions">
+        <button type="button" class="split-top-btn" onclick="app.splitAddCheck()">
+          <svg viewBox="0 0 48 48" width="32" height="32">
+            <path d="M12 8 L28 8 L28 36 L24 33 L20 36 L16 33 L12 36 Z" fill="none" stroke="#4fc3f7" stroke-width="3" stroke-linejoin="round"/>
+            <path d="M22 14 L38 14 L38 42 L34 39 L30 42 L26 39 L22 42 Z" fill="#050505" stroke="#4fc3f7" stroke-width="3" stroke-linejoin="round"/>
+          </svg>
+          <span>Agregar</span>
+        </button>
+
+        <button type="button" class="split-top-btn split-top-btn-blank" onclick="app.splitRemoveEmptyCheck()" title="Quitar cuenta vacía">
+          <span id="split-remove-label"></span>
+        </button>
+
+        <button type="button" class="split-top-btn" onclick="app.splitSelectAll()">
+          <svg viewBox="0 0 48 48" width="32" height="32">
+            <rect x="10" y="6" width="28" height="36" rx="3" fill="#29b6f6"/>
+            <line x1="20" y1="15" x2="33" y2="15" stroke="#000" stroke-width="3"/>
+            <line x1="20" y1="24" x2="33" y2="24" stroke="#000" stroke-width="3"/>
+            <line x1="20" y1="33" x2="33" y2="33" stroke="#000" stroke-width="3"/>
+            <path d="M13 14 L15 16 L18 12 M13 23 L15 25 L18 21 M13 32 L15 34 L18 30" fill="none" stroke="#000" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span>Seleccionar<br>todos</span>
+        </button>
+
+        <button type="button" class="split-top-btn" onclick="app.splitToggleMode()">
+          <svg viewBox="0 0 48 48" width="30" height="30">
+            <rect x="10" y="6" width="28" height="36" rx="3" fill="#4db6ac"/>
+            <circle cx="24" cy="24" r="9" fill="#004d40"/>
+            <path d="M20 18 L28 30 M28 18 L20 30" stroke="#e0f2f1" stroke-width="2.5" stroke-linecap="round"/>
+          </svg>
+          <span id="split-mode-label">POR: Platillo</span>
+        </button>
+
+        <button type="button" class="split-top-btn split-top-btn-icon" onclick="app.closeSplitOrderModal()" title="Cancelar">
+          <span class="aldelo-kbd-close-x">✕</span>
+        </button>
+
+        <button type="button" class="split-top-btn split-top-btn-icon" onclick="app.confirmSplitOrder()" title="Confirmar división">
+          <span class="modsel-ok-circle">✓</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="split-checks-row" id="split-checks-row"></div>
+  </div>
+
+  <script src="/static/js/app.js?v=41"></script>
 </body>
 </html>

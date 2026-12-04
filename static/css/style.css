@@ -1071,7 +1071,82 @@ body {
 }
 
 .guests-keypad .key-btn {
-  background: linear-gradient(145deg, #d84315, #bf360c);
+  background: linear-gradient(180deg, #d84315 0%, #b33209 100%);
+  border: 2px solid #e65100;
+  border-radius: 36px;
+}
+
+.guests-input-row {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  width: 287px;
+}
+
+.guests-display-box {
+  flex: 1;
+  height: 56px;
+  background: #ffffff;
+  color: #000000;
+  font-size: 34px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: flex-start;
+  padding: 0 14px;
+  border-radius: 4px;
+  box-shadow: inset 0 2px 6px rgba(0, 0, 0, 0.3);
+  font-family: 'Segoe UI', Arial, sans-serif;
+  letter-spacing: 2px;
+}
+
+.guests-backspace-btn {
+  width: 92px;
+  height: 56px;
+  border-radius: 28px;
+  background: linear-gradient(180deg, #d84315 0%, #b33209 100%);
+  border: 2px solid #e65100;
+  color: #ffffff;
+  font-size: 28px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-shadow: 0 6px 14px rgba(0, 0, 0, 0.5);
+}
+
+.guests-backspace-btn:active {
+  transform: scale(0.92);
+}
+
+.guests-x-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ffffff;
+  color: #bf360c;
+  font-size: 26px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.guests-check-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #00c853;
+  color: #bf360c;
+  font-size: 28px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+  box-shadow: inset 0 0 0 2px #007e33;
 }
 
 /* =======================================================
@@ -3173,6 +3248,725 @@ body {
   line-height: 1.2;
   font-size: 21px;
   height: 82px;
+}
+
+.aldelo-kbd-close-btn {
+  position: absolute;
+  top: 6px;
+  right: 10px;
+  width: 96px;
+  height: 76px;
+  background: #000000;
+  border: 1px solid #1e1e1e;
+  border-radius: 4px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.aldelo-kbd-close-btn:active {
+  transform: scale(0.95);
+}
+
+.aldelo-kbd-close-x {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #ff2b4a;
+  color: #000000;
+  font-size: 24px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.bo-chk-item {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 7px 6px;
+  font-size: 14px;
+  font-weight: 600;
+  color: #111827;
+  cursor: pointer;
+  border-radius: 4px;
+}
+
+.bo-chk-item:hover {
+  background: #e2e8f0;
+}
+
+.bo-chk-item input[type="checkbox"] {
+  width: 20px;
+  height: 20px;
+  accent-color: #0055ea;
+  cursor: pointer;
+}
+
+/* =======================================================
+   SELECTOR DE MODIFICADORES (CLON EXACTO ALDELO POS)
+   ======================================================= */
+.aldelo-modsel-overlay {
+  background: #000000;
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 6px;
+  z-index: 1050;
+}
+
+.aldelo-reason-overlay {
+  z-index: 1200;
+}
+
+.modsel-topbar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 6px;
+  flex-shrink: 0;
+}
+
+.modsel-title-box {
+  min-width: 215px;
+  padding: 10px 14px;
+  background: #000000;
+  color: #69f0ae;
+  font-size: 20px;
+  font-weight: 700;
+  text-align: center;
+  line-height: 1.2;
+}
+
+.modsel-top-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.modsel-top-btn {
+  min-width: 96px;
+  height: 70px;
+  background: #050505;
+  border: 1px solid #3a3a3a;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 10px;
+}
+
+.modsel-top-btn.active {
+  background: #1b8a1b;
+  border-color: #4caf50;
+}
+
+.modsel-top-btn-sm {
+  font-size: 13px;
+  line-height: 1.15;
+}
+
+.modsel-top-btn-ok {
+  min-width: 96px;
+}
+
+.modsel-ok-circle {
+  width: 44px;
+  height: 44px;
+  border-radius: 50%;
+  background: #00e600;
+  color: #000000;
+  font-size: 28px;
+  font-weight: 900;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  line-height: 1;
+}
+
+.modsel-body {
+  flex: 1;
+  display: flex;
+  gap: 6px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modsel-alpha-col {
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  gap: 3px;
+  flex-shrink: 0;
+}
+
+.modsel-alpha-all {
+  height: 30px;
+  background: #148000;
+  border: 1px solid #2eb82e;
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+}
+
+.modsel-alpha-all.active {
+  background: #00a800;
+  box-shadow: 0 0 0 2px #80ff80 inset;
+}
+
+.modsel-alpha-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(2, 1fr);
+  gap: 3px;
+  min-height: 0;
+}
+
+.modsel-alpha-btn {
+  background: linear-gradient(180deg, #c64308 0%, #a53404 100%);
+  border: 1px solid #7c2400;
+  border-radius: 3px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+}
+
+.modsel-alpha-btn.active {
+  background: #148000;
+  border-color: #69f0ae;
+}
+
+.modsel-actions-col {
+  width: 112px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.modsel-act-btn {
+  height: 54px;
+  background: #ffffff;
+  border: 1px solid #bdbdbd;
+  border-radius: 5px;
+  color: #000000;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px;
+}
+
+.modsel-act-btn.active {
+  background: linear-gradient(180deg, #1b9600 0%, #0f6b00 100%);
+  border-color: #4caf50;
+  color: #ffffff;
+}
+
+.modsel-center-grid {
+  flex: 1;
+  background: #000000;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-auto-rows: 58px;
+  gap: 6px;
+  padding: 2px 6px;
+  overflow-y: auto;
+  align-content: start;
+}
+
+.modsel-mod-btn {
+  background: linear-gradient(180deg, #1686ff 0%, #006ce6 100%);
+  border: 2px solid #2b94ff;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 4px 6px;
+  line-height: 1.15;
+}
+
+.modsel-mod-btn:active {
+  transform: scale(0.95);
+  background: #0052b3;
+}
+
+.modsel-mod-price {
+  font-size: 11px;
+  font-weight: 700;
+  color: #ffe082;
+  margin-top: 2px;
+}
+
+.modsel-right-col {
+  width: 270px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.modsel-right-header {
+  background: #148000;
+  color: #ffffff;
+  font-size: 15px;
+  font-weight: 700;
+  text-align: center;
+  padding: 8px 6px;
+  border-radius: 3px 3px 0 0;
+}
+
+.modsel-ordered-list {
+  flex: 1;
+  background: #ffffff;
+  color: #000000;
+  overflow-y: auto;
+  border: 1px solid #444;
+  min-height: 120px;
+}
+
+.modsel-order-row {
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 1px solid #e0e0e0;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.modsel-order-row.selected {
+  background: #1e88e5;
+  color: #ffffff;
+}
+
+.modsel-applied-list {
+  height: 145px;
+  background: #dddddd;
+  color: #000000;
+  overflow-y: auto;
+  border: 1px solid #444;
+  flex-shrink: 0;
+}
+
+.modsel-applied-row {
+  padding: 6px 8px;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  border-bottom: 1px solid #c5c5c5;
+}
+
+.modsel-applied-row.selected {
+  background: #1e88e5;
+  color: #ffffff;
+}
+
+.modsel-nav-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.modsel-nav-btn {
+  height: 44px;
+  background: #0a0a0a;
+  border: 1px solid #3c3c3c;
+  border-radius: 5px;
+  color: #ffffff;
+  font-size: 18px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.modsel-nav-mid,
+.modsel-nota-btn {
+  font-size: 13px;
+}
+
+.modsel-nav-btn:active {
+  background: #222222;
+}
+
+/* MODAL ALERTA MODIFICADORES BLOQUEADOS (ALDELO POS) */
+.aldelo-modlocked-overlay {
+  z-index: 1300;
+}
+
+.aldelo-modlocked-badge {
+  height: auto;
+  padding: 10px 14px;
+  font-size: 18px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.aldelo-modlocked-center {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  width: 90%;
+  max-width: 980px;
+}
+
+.aldelo-modlocked-box {
+  width: 100%;
+  min-height: 290px;
+  background: #000000;
+  border: 1px solid #1c1c1c;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 24px;
+  padding: 32px 28px;
+  text-align: center;
+  color: #ffffff;
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.aldelo-modlocked-box p {
+  margin: 0;
+}
+
+.aldelo-modlocked-ok-btn {
+  width: 120px;
+  height: 76px;
+  background: #050505;
+  border: 1px solid #2c2c2c;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.aldelo-modlocked-ok-btn:active {
+  transform: scale(0.95);
+}
+
+/* =======================================================
+   VENTANAS DE DESCUENTOS (CLON EXACTO ALDELO POS)
+   ======================================================= */
+.aldelo-disc-overlay {
+  z-index: 1120;
+}
+
+.aldelo-disc-badge {
+  height: auto;
+  min-height: 76px;
+  padding: 10px 16px;
+  font-size: 20px;
+  line-height: 1.2;
+  text-align: center;
+}
+
+.aldelo-disc-ok-top {
+  position: absolute;
+  top: 8px;
+  right: 12px;
+  width: 104px;
+  height: 76px;
+  background: #050505;
+  border: 1px solid #222222;
+  border-radius: 6px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.aldelo-disc-ok-top:active {
+  transform: scale(0.95);
+}
+
+.aldelo-disc-type-row {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 16px;
+  flex-wrap: wrap;
+  padding: 20px;
+}
+
+.aldelo-disc-type-card {
+  width: 210px;
+  height: 124px;
+  background: #050505;
+  border: 2px solid #3c3c3c;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 16px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 10px;
+  text-align: center;
+  padding: 12px;
+  box-shadow: 0 8px 20px rgba(0, 0, 0, 0.55);
+}
+
+.aldelo-disc-type-card:active {
+  transform: scale(0.96);
+  border-color: #69f0ae;
+}
+
+.aldelo-disc-list-overlay {
+  align-items: flex-start;
+  justify-content: flex-start;
+  padding: 130px 40px 40px 40px;
+}
+
+.aldelo-disc-cards-grid {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 10px;
+  align-items: flex-start;
+  width: 100%;
+  max-height: calc(100vh - 170px);
+  overflow-y: auto;
+}
+
+.aldelo-disc-blue-card {
+  width: 196px;
+  min-height: 112px;
+  background: linear-gradient(180deg, #1686ff 0%, #006ce6 100%);
+  border: 2px solid #2b94ff;
+  border-radius: 10px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 10px 8px;
+  line-height: 1.25;
+  box-shadow: 0 5px 14px rgba(0, 0, 0, 0.45);
+}
+
+.aldelo-disc-blue-card:active {
+  transform: scale(0.96);
+  background: #0055c4;
+}
+
+.aldelo-disc-blue-card .disc-sub {
+  font-size: 13px;
+  font-weight: 600;
+  opacity: 0.95;
+}
+
+.aldelo-disc-blue-card .disc-val {
+  font-size: 15px;
+  font-weight: 800;
+  margin-top: 2px;
+}
+
+/* =======================================================
+   VENTANA DIVIDIR LA ORDEN (CLON EXACTO ALDELO POS)
+   ======================================================= */
+.aldelo-split-overlay {
+  flex-direction: column;
+  align-items: stretch;
+  justify-content: flex-start;
+  padding: 8px;
+  z-index: 1130;
+}
+
+.split-topbar {
+  display: flex;
+  align-items: stretch;
+  justify-content: space-between;
+  gap: 8px;
+  margin-bottom: 10px;
+  flex-shrink: 0;
+}
+
+.split-title-box {
+  width: 240px;
+  min-height: 76px;
+  background: #000000;
+  color: #69f0ae;
+  font-size: 21px;
+  font-weight: 700;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  border-radius: 3px;
+}
+
+.split-count-box {
+  width: 56px;
+  min-height: 76px;
+  background: #000000;
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  border-radius: 3px;
+}
+
+.split-top-actions {
+  display: flex;
+  align-items: stretch;
+  gap: 6px;
+  flex-wrap: nowrap;
+}
+
+.split-top-btn {
+  width: 108px;
+  height: 76px;
+  background: #050505;
+  border: 1px solid #3c3c3c;
+  border-radius: 6px;
+  color: #ffffff;
+  font-size: 13px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 4px;
+  text-align: center;
+  padding: 4px;
+  line-height: 1.1;
+}
+
+.split-top-btn:active {
+  transform: scale(0.95);
+  border-color: #69f0ae;
+}
+
+.split-top-btn-icon {
+  width: 100px;
+}
+
+.split-checks-row {
+  flex: 1;
+  display: flex;
+  gap: 12px;
+  overflow-x: auto;
+  min-height: 0;
+  padding-bottom: 4px;
+}
+
+.split-check-col {
+  width: 264px;
+  min-width: 264px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  height: 100%;
+}
+
+.split-check-paper {
+  flex: 1;
+  background: #ffffff;
+  color: #000000;
+  overflow-y: auto;
+  border: 2px solid #cccccc;
+  padding: 6px 0;
+  cursor: pointer;
+}
+
+.split-check-col.target-hint .split-check-paper {
+  border-color: #00e676;
+  box-shadow: 0 0 12px rgba(0, 230, 118, 0.35);
+}
+
+.split-item-row {
+  padding: 8px 10px;
+  border-bottom: 1px solid #d5d5d5;
+  cursor: pointer;
+  font-size: 13px;
+  font-weight: 800;
+  line-height: 1.3;
+}
+
+.split-item-row.selected {
+  background: #1e88e5;
+  color: #ffffff;
+}
+
+.split-item-mod {
+  padding-left: 14px;
+  font-size: 12px;
+  font-weight: 700;
+  opacity: 0.9;
+}
+
+.split-check-footer {
+  display: grid;
+  grid-template-columns: 1fr 1fr 1fr;
+  gap: 4px;
+  height: 50px;
+  flex-shrink: 0;
+}
+
+.split-foot-btn {
+  background: #050505;
+  border: 1px solid #333333;
+  color: #ffffff;
+  font-size: 20px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.split-foot-num {
+  background: #000000;
+  color: #ffffff;
+  font-size: 24px;
+  font-weight: 800;
+  display: flex;
+  align-items: center;
+  justify-content: center;
 }
 
 .aldelo-loss-center {

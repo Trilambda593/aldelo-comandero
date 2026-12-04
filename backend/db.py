@@ -103,18 +103,299 @@ def get_aldelo_registry_station_id() -> Optional[int]:
     return None
 
 def get_station_id() -> int:
+    valid_stations = get_all_station_ids()
+
     reg_st = get_aldelo_registry_station_id()
-    if reg_st is not None:
+    if reg_st is not None and reg_st in valid_stations:
         return reg_st
+
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
                 if cfg.get("station_id"):
-                    return int(cfg["station_id"])
+                    cfg_st = int(cfg["station_id"])
+                    if cfg_st in valid_stations:
+                        return cfg_st
         except Exception:
             pass
-    return 1
+
+    return valid_stations[0] if valid_stations else 1
+
+@with_db_lock
+def split_order(order_id: int, splits: List[List[int]]) -> Dict[str, Any]:
+    """
+    Splits an existing Aldelo order into multiple open checks on the same table.
+    `splits` is a list of new checks, each being a list of OrderTransactionIDs to move.
+    """
+    conn = get_connection()
+    tax_rate = get_tax_rate()
+
+    # Load original order metadata
+    rs_orig = win32com.client.Dispatch("ADODB.Recordset")
+    rs_orig.Open(f"SELECT * FROM OrderHeaders WHERE OrderID = {int(order_id)}", conn)
+    if rs_orig.EOF:
+        rs_orig.Close()
+        conn.Close()
+        raise ValueError(f"Orden #{order_id} no encontrada")
+
+    orig_emp = int(rs_orig.Fields("EmployeeID").Value or 1)
+    orig_station = int(rs_orig.Fields("StationID").Value or get_station_id())
+    orig_type = str(rs_orig.Fields("OrderType").Value or "1")
+    orig_table = int(rs_orig.Fields("DineInTableID").Value or 0)
+    orig_tax_rate = float(rs_orig.Fields("SalesTaxRate").Value or tax_rate)
+    rs_orig.Close()
+
+    def _recalc_order(oid: int):
+        rs_s = win32com.client.Dispatch("ADODB.Recordset")
+        rs_s.Open(
+            f"SELECT ExtendedPrice, DiscountAmountUsed FROM OrderTransactions "
+            f"WHERE OrderID = {int(oid)} AND (TransactionStatus IS NULL OR TransactionStatus <> '3')",
+            conn
+        )
+        sub = 0.0
+        while not rs_s.EOF:
+            ep = float(rs_s.Fields("ExtendedPrice").Value or 0.0)
+            du = float(rs_s.Fields("DiscountAmountUsed").Value or 0.0)
+            sub += max(0.0, ep - du)
+            rs_s.MoveNext()
+        rs_s.Close()
+        sub = round(sub, 2)
+        tx = round(sub * (orig_tax_rate / 100.0), 2)
+        tot = round(sub + tx, 2)
+        rs_u = win32com.client.Dispatch("ADODB.Recordset")
+        rs_u.Open(f"SELECT OrderID, SubTotal, SalesTaxAmountUsed, AmountDue FROM OrderHeaders WHERE OrderID = {int(oid)}", conn, 1, 3)
+        if not rs_u.EOF:
+            rs_u.Fields("SubTotal").Value = sub
+            rs_u.Fields("SalesTaxAmountUsed").Value = tx
+            rs_u.Fields("AmountDue").Value = tot
+            rs_u.Update()
+        rs_u.Close()
+
+    created_order_ids = []
+    conn.BeginTrans()
+    try:
+        for tx_list in splits:
+            clean_txs = [int(t) for t in tx_list if t]
+            if not clean_txs:
+                continue
+
+            # Create new OrderHeaders row on same table
+            rs_new = win32com.client.Dispatch("ADODB.Recordset")
+            rs_new.Open("OrderHeaders", conn, 1, 3, 2)
+            rs_new.AddNew()
+            now = datetime.now()
+            rs_new.Fields("OrderDateTime").Value = now
+            rs_new.Fields("EmployeeID").Value = orig_emp
+            rs_new.Fields("StationID").Value = orig_station
+            rs_new.Fields("OrderType").Value = orig_type
+            rs_new.Fields("DineInTableID").Value = orig_table
+            rs_new.Fields("GuestNumber").Value = 1
+            rs_new.Fields("SalesTaxRate").Value = orig_tax_rate
+            rs_new.Fields("OrderStatus").Value = "1"
+            rs_new.Fields("SubTotal").Value = 0.0
+            rs_new.Fields("SalesTaxAmountUsed").Value = 0.0
+            rs_new.Fields("AmountDue").Value = 0.0
+            rs_new.Fields("ParentOrderID").Value = int(order_id)
+            rs_new.Fields("Kitchen1AlreadyPrinted").Value = True
+            rs_new.Fields("Kitchen2AlreadyPrinted").Value = True
+            rs_new.Fields("BarAlreadyPrinted").Value = True
+            rs_new.Fields("RowGUID").Value = f"{{{str(uuid.uuid4()).upper()}}}"
+            rs_new.Update()
+            new_oid = int(rs_new.Fields("OrderID").Value)
+            rs_new.Close()
+
+            # Move transactions to the new order
+            id_csv = ",".join(str(t) for t in clean_txs)
+            conn.Execute(
+                f"UPDATE OrderTransactions SET OrderID = {new_oid} "
+                f"WHERE OrderID = {int(order_id)} AND OrderTransactionID IN ({id_csv})"
+            )
+            _recalc_order(new_oid)
+            created_order_ids.append(new_oid)
+
+        _recalc_order(order_id)
+        conn.CommitTrans()
+        conn.Close()
+        return {
+            "success": True,
+            "original_order_id": int(order_id),
+            "created_order_ids": created_order_ids
+        }
+    except Exception as e:
+        try:
+            conn.RollbackTrans()
+        except Exception:
+            pass
+        conn.Close()
+        raise e
+
+@with_db_lock
+def get_discounts() -> List[Dict[str, Any]]:
+    """Returns active discounts from the Aldelo Discounts table."""
+    conn = get_connection()
+    rs = win32com.client.Dispatch("ADODB.Recordset")
+    rs.Open(
+        "SELECT DiscountID, DiscountText, DiscountAmount, DiscountBasis, "
+        "DiscountedAmountTaxable, DiscountItemNotAvail, DiscountOrderNotAvail "
+        "FROM Discounts "
+        "WHERE DiscountInActive = False OR DiscountInActive IS NULL "
+        "ORDER BY DiscountID ASC",
+        conn
+    )
+    discounts = []
+    while not rs.EOF:
+        discounts.append({
+            "id": int(rs.Fields("DiscountID").Value),
+            "name": str(rs.Fields("DiscountText").Value or "").strip(),
+            "amount": float(rs.Fields("DiscountAmount").Value or 0.0),
+            "basis": str(rs.Fields("DiscountBasis").Value or "1").strip(),  # '1' = %, '2' = $
+            "taxable": bool(rs.Fields("DiscountedAmountTaxable").Value),
+            "item_not_avail": bool(rs.Fields("DiscountItemNotAvail").Value),
+            "order_not_avail": bool(rs.Fields("DiscountOrderNotAvail").Value),
+        })
+        rs.MoveNext()
+    rs.Close()
+    conn.Close()
+    return discounts
+
+@with_db_lock
+def apply_order_discount(
+    order_id: int,
+    mode: str,
+    discount_id: Optional[int] = None,
+    cash_amount: Optional[float] = None,
+    tx_id: Optional[int] = None,
+    employee_id: int = 1
+) -> Dict[str, Any]:
+    """Applies an order discount, item discount, or cash discount in Aldelo DB."""
+    conn = get_connection()
+    tax_rate = get_tax_rate()
+
+    disc_info = None
+    if discount_id is not None:
+        rs_d = win32com.client.Dispatch("ADODB.Recordset")
+        rs_d.Open(
+            f"SELECT DiscountID, DiscountText, DiscountAmount, DiscountBasis, DiscountedAmountTaxable "
+            f"FROM Discounts WHERE DiscountID = {int(discount_id)}",
+            conn
+        )
+        if not rs_d.EOF:
+            disc_info = {
+                "id": int(rs_d.Fields("DiscountID").Value),
+                "name": str(rs_d.Fields("DiscountText").Value or "").strip(),
+                "amount": float(rs_d.Fields("DiscountAmount").Value or 0.0),
+                "basis": str(rs_d.Fields("DiscountBasis").Value or "1").strip(),
+                "taxable": bool(rs_d.Fields("DiscountedAmountTaxable").Value),
+            }
+        rs_d.Close()
+
+    # 1. If item-level discount, update OrderTransactions row
+    if mode == "item" and tx_id is not None and disc_info is not None:
+        rs_tx = win32com.client.Dispatch("ADODB.Recordset")
+        rs_tx.Open(f"SELECT * FROM OrderTransactions WHERE OrderTransactionID = {int(tx_id)}", conn, 1, 3)
+        if not rs_tx.EOF:
+            ext_price = float(rs_tx.Fields("ExtendedPrice").Value or 0.0)
+            if disc_info["basis"] == "1":
+                disc_used = round(ext_price * (disc_info["amount"] / 100.0), 2)
+            else:
+                disc_used = round(min(ext_price, disc_info["amount"]), 2)
+            rs_tx.Fields("DiscountID").Value = disc_info["id"]
+            rs_tx.Fields("DiscountAmount").Value = disc_info["amount"]
+            rs_tx.Fields("DiscountBasis").Value = disc_info["basis"]
+            rs_tx.Fields("DiscountTaxable").Value = disc_info["taxable"]
+            rs_tx.Fields("DiscountAmountUsed").Value = disc_used
+            rs_tx.Update()
+        rs_tx.Close()
+
+    # 2. Recompute subtotal from active OrderTransactions (after item discounts)
+    rs_sum = win32com.client.Dispatch("ADODB.Recordset")
+    rs_sum.Open(
+        f"SELECT ExtendedPrice, DiscountAmountUsed FROM OrderTransactions "
+        f"WHERE OrderID = {int(order_id)} AND (TransactionStatus IS NULL OR TransactionStatus <> '3')",
+        conn
+    )
+    items_subtotal = 0.0
+    while not rs_sum.EOF:
+        ep = float(rs_sum.Fields("ExtendedPrice").Value or 0.0)
+        du = float(rs_sum.Fields("DiscountAmountUsed").Value or 0.0)
+        items_subtotal += max(0.0, ep - du)
+        rs_sum.MoveNext()
+    rs_sum.Close()
+    items_subtotal = round(items_subtotal, 2)
+
+    # 3. Update OrderHeaders
+    rs_h = win32com.client.Dispatch("ADODB.Recordset")
+    rs_h.Open(f"SELECT * FROM OrderHeaders WHERE OrderID = {int(order_id)}", conn, 1, 3)
+    if rs_h.EOF:
+        rs_h.Close()
+        conn.Close()
+        raise ValueError(f"Orden #{order_id} no encontrada")
+
+    order_disc_used = float(rs_h.Fields("DiscountAmountUsed").Value or 0.0)
+    cash_disc = float(rs_h.Fields("CashDiscountAmount").Value or 0.0)
+
+    if mode == "order" and disc_info is not None:
+        if disc_info["basis"] == "1":
+            order_disc_used = round(items_subtotal * (disc_info["amount"] / 100.0), 2)
+        else:
+            order_disc_used = round(min(items_subtotal, disc_info["amount"]), 2)
+        rs_h.Fields("DiscountID").Value = disc_info["id"]
+        rs_h.Fields("DiscountAmount").Value = disc_info["amount"]
+        rs_h.Fields("DiscountBasis").Value = disc_info["basis"]
+        rs_h.Fields("DiscountTaxable").Value = disc_info["taxable"]
+        rs_h.Fields("DiscountAmountUsed").Value = order_disc_used
+    elif mode == "cash" and cash_amount is not None:
+        cash_disc = round(max(0.0, min(items_subtotal, float(cash_amount))), 2)
+        rs_h.Fields("CashDiscountAmount").Value = cash_disc
+        rs_h.Fields("CashDiscountApprovalEmpID").Value = int(employee_id or 1)
+
+    net_sub = round(max(0.0, items_subtotal - order_disc_used - cash_disc), 2)
+    tax_amt = round(net_sub * (tax_rate / 100.0), 2)
+    total_due = round(net_sub + tax_amt, 2)
+
+    rs_h.Fields("SubTotal").Value = net_sub
+    rs_h.Fields("SalesTaxAmountUsed").Value = tax_amt
+    rs_h.Fields("AmountDue").Value = total_due
+    rs_h.Update()
+    rs_h.Close()
+    conn.Close()
+
+    return {
+        "success": True,
+        "order_id": int(order_id),
+        "subtotal": net_sub,
+        "tax_amount": tax_amt,
+        "total_due": total_due,
+        "discount_used": order_disc_used,
+        "cash_discount": cash_disc
+    }
+
+@with_db_lock
+def get_all_modifiers() -> List[Dict[str, Any]]:
+    """Returns all active modifiers from MenuModifiers for the Modifier Selector screen."""
+    conn = get_connection()
+    rs = win32com.client.Dispatch("ADODB.Recordset")
+    rs.Open(
+        "SELECT MenuModifierID, MenuModifierText, AdditionalCost "
+        "FROM MenuModifiers "
+        "WHERE MenuModifierInActive = False OR MenuModifierInActive IS NULL "
+        "ORDER BY MenuModifierText ASC",
+        conn
+    )
+    mods = []
+    while not rs.EOF:
+        name = str(rs.Fields("MenuModifierText").Value or "").strip()
+        if name:
+            mods.append({
+                "id": int(rs.Fields("MenuModifierID").Value),
+                "name": name,
+                "cost": float(rs.Fields("AdditionalCost").Value or 0.0)
+            })
+        rs.MoveNext()
+    rs.Close()
+    conn.Close()
+    return mods
 
 @with_db_lock
 def get_all_station_ids() -> List[int]:
@@ -574,7 +855,7 @@ def get_store_settings() -> Dict[str, Any]:
     return settings
 
 @with_db_lock
-def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[str, Any]]):
+def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[str, Any]], customer_name: Optional[str] = None):
     conn = get_connection()
     tax_rate = get_tax_rate()
     
@@ -604,6 +885,8 @@ def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[
         rs_h.Fields("OrderType").Value = "1" # DineIn
         rs_h.Fields("DineInTableID").Value = table_id
         rs_h.Fields("GuestNumber").Value = guests
+        if customer_name and str(customer_name).strip():
+            rs_h.Fields("SpecificCustomerName").Value = str(customer_name).strip()[:50]
         rs_h.Fields("SalesTaxRate").Value = tax_rate
         rs_h.Fields("OrderStatus").Value = "1" # Open
         rs_h.Fields("SubTotal").Value = subtotal
@@ -900,12 +1183,29 @@ def get_open_orders(order_type: Optional[str] = None, search: Optional[str] = No
     return orders
 
 @with_db_lock
+def update_order_customer_name(order_id: int, customer_name: str) -> Dict[str, Any]:
+    """Updates SpecificCustomerName in OrderHeaders for an existing order."""
+    conn = get_connection()
+    rs = win32com.client.Dispatch("ADODB.Recordset")
+    rs.Open(f"SELECT OrderID, SpecificCustomerName FROM OrderHeaders WHERE OrderID = {int(order_id)}", conn, 1, 3)
+    if rs.EOF:
+        rs.Close()
+        conn.Close()
+        raise ValueError(f"Orden #{order_id} no encontrada")
+    clean_name = str(customer_name or "").strip()[:50]
+    rs.Fields("SpecificCustomerName").Value = clean_name if clean_name else None
+    rs.Update()
+    rs.Close()
+    conn.Close()
+    return {"success": True, "order_id": int(order_id), "customer_name": clean_name}
+
+@with_db_lock
 def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     rs_h = win32com.client.Dispatch("ADODB.Recordset")
     rs_h.Open(f"""
     SELECT oh.OrderID, oh.OrderDateTime, oh.OrderStatus, oh.OrderType, oh.DineInTableID, dt.DineInTableText, 
-           oh.StationID, oh.EmployeeID, ef.FirstName, ef.LastName, oh.GuestNumber, oh.SubTotal, oh.SalesTaxRate, oh.SalesTaxAmountUsed, oh.AmountDue
+           oh.StationID, oh.EmployeeID, ef.FirstName, ef.LastName, oh.GuestNumber, oh.SpecificCustomerName, oh.SubTotal, oh.SalesTaxRate, oh.SalesTaxAmountUsed, oh.AmountDue
     FROM ((OrderHeaders oh
     LEFT JOIN DineInTables dt ON oh.DineInTableID = dt.DineInTableID)
     LEFT JOIN EmployeeFiles ef ON oh.EmployeeID = ef.EmployeeID)
@@ -982,6 +1282,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
         "table_text": str(rs_h.Fields("DineInTableText").Value or "").strip(),
         "waiter_id": int(rs_h.Fields("EmployeeID").Value or 0),
         "waiter_name": waiter_display,
+        "customer_name": str(rs_h.Fields("SpecificCustomerName").Value or "").strip(),
         "guests": int(rs_h.Fields("GuestNumber").Value or 1),
         "tax_rate": tax_rate,
         "subtotal": round(subtot, 2),

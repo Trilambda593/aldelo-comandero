@@ -152,8 +152,84 @@ const app = {
         const lblTax = document.getElementById('lbl-tax-rate');
         if (lblTax) lblTax.textContent = `Impuesto (${this.taxRate}%):`;
       }
+      if (data.ui_buttons) {
+        this.uiButtons = { ...this.uiButtons, ...data.ui_buttons };
+      }
+      this.applyUiButtonsVisibility();
     } catch (e) {
       console.warn("Could not fetch server info", e);
+      this.applyUiButtonsVisibility();
+    }
+  },
+
+  uiButtons: {
+    reorder: false,
+    discounts: true,
+    surcharge: false,
+    hold: true,
+    details: false,
+    weight: false,
+    pager: false,
+    credit: false,
+    discount_order: false,
+    misc: false
+  },
+
+  applyUiButtonsVisibility() {
+    document.querySelectorAll('[data-ui-btn]').forEach(el => {
+      const key = el.getAttribute('data-ui-btn');
+      if (key in this.uiButtons) {
+        el.style.display = this.uiButtons[key] ? '' : 'none';
+      }
+    });
+  },
+
+  populateBoUiButtonsForm() {
+    Object.keys(this.uiButtons).forEach(key => {
+      const chk = document.getElementById(`bo-ui-${key}`);
+      if (chk) chk.checked = !!this.uiButtons[key];
+    });
+  },
+
+  setBoUiButtonsPreset(preset) {
+    const defaults = {
+      reorder: false,
+      discounts: true,
+      surcharge: false,
+      hold: true,
+      details: false,
+      weight: false,
+      pager: false,
+      credit: false,
+      discount_order: false,
+      misc: false
+    };
+    Object.keys(defaults).forEach(key => {
+      const chk = document.getElementById(`bo-ui-${key}`);
+      if (chk) chk.checked = (preset === 'all') ? true : defaults[key];
+    });
+  },
+
+  async saveBoUiButtons(silent = false) {
+    const buttons = {};
+    Object.keys(this.uiButtons).forEach(key => {
+      const chk = document.getElementById(`bo-ui-${key}`);
+      if (chk) buttons[key] = chk.checked;
+    });
+    try {
+      const res = await fetch('/api/backoffice/ui-buttons', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ buttons })
+      });
+      if (res.ok) {
+        const data = await res.json();
+        this.uiButtons = { ...this.uiButtons, ...(data.buttons || buttons) };
+        this.applyUiButtonsVisibility();
+        if (!silent) this.showToast("Botones del comandero actualizados");
+      }
+    } catch (e) {
+      if (!silent) this.showToast("Error al guardar visibilidad de botones", true);
     }
   },
 
@@ -344,7 +420,7 @@ const app = {
     this.currentBoMainTab = tabName;
     
     // Update tab pills
-    const tabs = ['receipt', 'packer', 'kitchen-bar', 'label', 'report', 'other'];
+    const tabs = ['receipt', 'packer', 'kitchen-bar', 'label', 'report', 'ui-buttons', 'other'];
     tabs.forEach(t => {
       const el = document.getElementById(`bo-tab-${t}`);
       if (el) {
@@ -356,19 +432,22 @@ const app = {
     // Update panels
     const pReceipt = document.getElementById('bo-panel-receipt');
     const pKitchenBar = document.getElementById('bo-panel-kitchen-bar');
+    const pUiButtons = document.getElementById('bo-panel-ui-buttons');
     const pPlaceholder = document.getElementById('bo-panel-placeholder');
+
+    if (pReceipt) pReceipt.style.display = 'none';
+    if (pKitchenBar) pKitchenBar.style.display = 'none';
+    if (pUiButtons) pUiButtons.style.display = 'none';
+    if (pPlaceholder) pPlaceholder.style.display = 'none';
 
     if (tabName === 'receipt') {
       if (pReceipt) pReceipt.style.display = 'block';
-      if (pKitchenBar) pKitchenBar.style.display = 'none';
-      if (pPlaceholder) pPlaceholder.style.display = 'none';
     } else if (tabName === 'kitchen-bar') {
-      if (pReceipt) pReceipt.style.display = 'none';
       if (pKitchenBar) pKitchenBar.style.display = 'block';
-      if (pPlaceholder) pPlaceholder.style.display = 'none';
+    } else if (tabName === 'ui-buttons') {
+      if (pUiButtons) pUiButtons.style.display = 'block';
+      this.populateBoUiButtonsForm();
     } else {
-      if (pReceipt) pReceipt.style.display = 'none';
-      if (pKitchenBar) pKitchenBar.style.display = 'none';
       if (pPlaceholder) {
         pPlaceholder.style.display = 'block';
         const titles = {
@@ -490,6 +569,19 @@ const app = {
       fillPrinters('bo-bar-printer', bar.name);
       fillPresets('bo-bar-type', bar.type);
 
+      // Load UI Buttons visibility settings
+      try {
+        const uiRes = await fetch('/api/backoffice/ui-buttons');
+        if (uiRes.ok) {
+          const uiData = await uiRes.json();
+          if (uiData.buttons) {
+            this.uiButtons = { ...this.uiButtons, ...uiData.buttons };
+            this.applyUiButtonsVisibility();
+            this.populateBoUiButtonsForm();
+          }
+        }
+      } catch (e) {}
+
     } catch (e) {
       this.showToast("Error cargando ajustes Back Office", true);
     }
@@ -504,6 +596,14 @@ const app = {
   },
 
   async saveBackOfficePrinters() {
+    // Si estamos en la pestaña Botones Comandero, guardar visibilidad directamente
+    if (this.currentBoMainTab === 'ui-buttons') {
+      await this.saveBoUiButtons(false);
+      return;
+    }
+    // También sincronizar botones en segundo plano si fueron editados
+    await this.saveBoUiButtons(true);
+
     // 1. Receipt Printer
     const receiptEl = document.getElementById('bo-receipt-printer');
     const receiptTypeEl = document.getElementById('bo-receipt-type');
@@ -967,6 +1067,9 @@ const app = {
 
       this.selectedTable = { id: order.table_id, number: order.table_text || order.table_id, is_occupied: true };
       this.guestCount = order.guests || 1;
+      this.customerName = order.customer_name || "";
+      this.orderDiscount = null;
+      this.cashDiscountAmount = 0;
       this.orderItems = (order.items || []).map(it => ({ ...it, is_existing: true }));
 
       // Update header elements matching Aldelo Foto 2
@@ -984,6 +1087,7 @@ const app = {
 
       document.getElementById('order-screen-table-status').textContent = `Mesa ${this.selectedTable.number} (Cuenta #${acctNum} • Orden #${orderId})`;
 
+      this.updateCustomerNameDisplay();
       this.updateTicket();
       await this.loadMenuGroups();
       await this.loadMenuItems(this.activeMenuGroupId);
@@ -1052,8 +1156,11 @@ const app = {
     if (table.is_occupied) {
       this.openTableChecks(table.id);
     } else {
+      this.isEditingExistingOrderGuests = false;
       this.guestCount = 4;
-      document.getElementById('guests-display').textContent = this.guestCount;
+      document.getElementById('guests-display').textContent = String(this.guestCount);
+      const backBtn = document.getElementById('btn-guests-back');
+      if (backBtn) backBtn.textContent = 'Volver a Mesas';
       this.showScreen('screen-guests');
     }
   },
@@ -1256,30 +1363,67 @@ const app = {
   },
 
   // --- GUEST COUNT ---
+  isEditingExistingOrderGuests: false,
+
   guestPress(digit) {
-    let str = document.getElementById('guests-display').textContent;
+    const el = document.getElementById('guests-display');
+    let str = (el.textContent || "").trim();
     if (str.length < 2) {
-      str = (str === "0" || str === "4" ? "" : str) + digit;
-      document.getElementById('guests-display').textContent = str;
+      str = (str === "0" ? "" : str) + digit;
+      el.textContent = str;
+    }
+  },
+
+  guestBackspace() {
+    const el = document.getElementById('guests-display');
+    let str = (el.textContent || "").trim();
+    if (str.length > 0) {
+      el.textContent = str.slice(0, -1);
     }
   },
 
   guestClear() {
-    document.getElementById('guests-display').textContent = "1";
+    document.getElementById('guests-display').textContent = "";
+  },
+
+  cancelGuests() {
+    if (this.isEditingExistingOrderGuests) {
+      this.isEditingExistingOrderGuests = false;
+      this.showScreen('screen-order');
+    } else {
+      this.showScreen('screen-tables');
+    }
   },
 
   confirmGuests() {
-    const val = parseInt(document.getElementById('guests-display').textContent) || 1;
+    const raw = (document.getElementById('guests-display').textContent || "").trim();
+    const val = parseInt(raw, 10);
+    if (!val || val < 1) {
+      this.showToast("Ingrese un número válido de personas", true);
+      return;
+    }
     this.guestCount = val;
-    this.openOrderScreen();
+    if (this.isEditingExistingOrderGuests) {
+      this.isEditingExistingOrderGuests = false;
+      const gstEl = document.getElementById('ticket-guests-title');
+      if (gstEl) gstEl.textContent = `Personas: ${this.guestCount}`;
+      this.showScreen('screen-order');
+      this.showToast(`Personas actualizadas a ${this.guestCount}`);
+    } else {
+      this.openOrderScreen();
+    }
   },
 
   // --- ORDER ENTRY & MENU ---
   async openOrderScreen() {
     this.orderItems = [];
     this.currentOrderId = null;
+    this.customerName = "";
+    this.orderDiscount = null;
+    this.cashDiscountAmount = 0;
     this.selectedTicketItemIndex = -1;
     this.setPendingQuantity(1);
+    this.updateCustomerNameDisplay();
 
     const srvName = this.currentWaiter ? this.currentWaiter.name : "Oscar";
     const srvEl = document.getElementById('ticket-server-title');
@@ -1667,14 +1811,17 @@ const app = {
 
       if (!isCanc) {
         const modCost = (oi.modifiers || []).reduce((sum, m) => sum + (m.cost || 0), 0);
-        lineTotal = (oi.unit_price + modCost) * oi.quantity;
+        const gross = (oi.unit_price + modCost) * oi.quantity;
+        const itemDisc = Number(oi.discount_used || 0);
+        lineTotal = Math.max(0, gross - itemDisc);
         subtotal += lineTotal;
       }
 
       const row = document.createElement('div');
       row.className = `ticket-row ${idx === this.selectedTicketItemIndex ? 'selected' : ''} ${isCanc ? 'cancelled' : ''}`;
       
-      let titleStr = `${oi.quantity} *${oi.name}`;
+      const sentPrefix = oi.is_existing ? '*' : '';
+      let titleStr = `${oi.quantity} ${sentPrefix}${oi.name}`;
       if (isCanc) {
         titleStr += " ** CANCELADO **";
       }
@@ -1688,9 +1835,14 @@ const app = {
         </div>
         ${(oi.modifiers || []).map(m => `
           <div class="ticket-modifier-item" style="${isCanc ? 'text-decoration: line-through; opacity: 0.6;' : ''}">
-            ${m.name} 0,00Cada uno
+            ${m.name} ${(Number(m.cost || 0)).toFixed(2).replace('.', ',')}Cada uno
           </div>
         `).join('')}
+        ${(!isCanc && oi.discount_label) ? `
+          <div class="ticket-modifier-item" style="color: #0070ba; font-weight: bold;">
+            Desc: ${oi.discount_label} (-$${Number(oi.discount_used || 0).toFixed(2).replace('.', ',')})
+          </div>
+        ` : ''}
       `;
       row.onclick = () => {
         this.selectedTicketItemIndex = (this.selectedTicketItemIndex === idx ? -1 : idx);
@@ -1698,6 +1850,31 @@ const app = {
       };
       list.appendChild(row);
     });
+
+    // Apply order-level & cash discounts
+    let orderDiscAmt = 0;
+    if (this.orderDiscount) {
+      if (this.orderDiscount.basis === '1') {
+        orderDiscAmt = subtotal * (Number(this.orderDiscount.amount || 0) / 100.0);
+      } else {
+        orderDiscAmt = Math.min(subtotal, Number(this.orderDiscount.amount || 0));
+      }
+      const dDiv = document.createElement('div');
+      dDiv.style.cssText = "margin-top: 6px; padding-top: 4px; border-top: 1px dashed #666; font-size: 12px; font-weight: bold; color: #0070ba; display: flex; justify-content: space-between;";
+      dDiv.innerHTML = `<span>DESC: ${this.orderDiscount.name}</span><span>-$${orderDiscAmt.toFixed(2).replace('.', ',')}</span>`;
+      list.appendChild(dDiv);
+    }
+
+    let cashDiscAmt = 0;
+    if (this.cashDiscountAmount && this.cashDiscountAmount > 0) {
+      cashDiscAmt = Math.min(Math.max(0, subtotal - orderDiscAmt), Number(this.cashDiscountAmount));
+      const cDiv = document.createElement('div');
+      cDiv.style.cssText = "margin-top: 4px; font-size: 12px; font-weight: bold; color: #0070ba; display: flex; justify-content: space-between;";
+      cDiv.innerHTML = `<span>DESC. EFECTIVO</span><span>-$${cashDiscAmt.toFixed(2).replace('.', ',')}</span>`;
+      list.appendChild(cDiv);
+    }
+
+    const netSubtotal = Math.max(0, subtotal - orderDiscAmt - cashDiscAmt);
 
     // If existing order or editing, display account footer identical to Foto 2
     if (this.currentOrderId) {
@@ -1712,13 +1889,13 @@ const app = {
     }
 
     const taxRate = this.taxRate || 15.0;
-    const tax = subtotal * (taxRate / 100.0);
-    const total = subtotal + tax;
+    const tax = netSubtotal * (taxRate / 100.0);
+    const total = netSubtotal + tax;
 
     const lblTax = document.getElementById('lbl-tax-rate');
     if (lblTax) lblTax.textContent = `Impuesto`;
 
-    document.getElementById('txt-subtotal').textContent = subtotal.toFixed(2).replace('.', ',');
+    document.getElementById('txt-subtotal').textContent = netSubtotal.toFixed(2).replace('.', ',');
     document.getElementById('txt-tax').textContent = tax.toFixed(2).replace('.', ',');
     document.getElementById('txt-grand-total').textContent = `$${total.toFixed(2).replace('.', ',')}`;
 
@@ -1726,14 +1903,321 @@ const app = {
   },
 
   // --- COLUMNA CENTRAL DE ACCIONES ALDELO (FOTO 1) ---
-  actionModifiers() {
-    if (this.selectedTicketItemIndex < 0 || !this.orderItems[this.selectedTicketItemIndex]) {
-      this.showToast("Seleccione un plato del ticket primero", true);
+  allModifiersCatalog: [],
+  modSelLetter: 'ALL',
+  modSelAction: 'AGREGAR',
+  modSelMultiplier: 1,
+  modSelItemIndex: 0,
+  modSelAppliedIndex: -1,
+
+  async actionModifiers() {
+    const activeItems = this.orderItems.filter(it => !it.cancelled);
+    if (activeItems.length === 0) {
+      this.showToast("Agregue al menos un plato antes de abrir Modificadores", true);
       return;
     }
-    const item = this.orderItems[this.selectedTicketItemIndex];
-    if (item.cancelled) return;
-    this.addItemToOrder(item);
+
+    if (this.selectedTicketItemIndex >= 0 && this.orderItems[this.selectedTicketItemIndex] && !this.orderItems[this.selectedTicketItemIndex].cancelled) {
+      this.modSelItemIndex = this.selectedTicketItemIndex;
+    } else {
+      // Seleccionar el último plato activo
+      let lastIdx = this.orderItems.length - 1;
+      while (lastIdx >= 0 && this.orderItems[lastIdx].cancelled) lastIdx--;
+      this.modSelItemIndex = Math.max(0, lastIdx);
+    }
+
+    this.modSelLetter = 'ALL';
+    this.modSelAction = 'AGREGAR';
+    this.modSelMultiplier = 1;
+    this.modSelAppliedIndex = -1;
+
+    if (this.allModifiersCatalog.length === 0) {
+      try {
+        const res = await fetch('/api/modifiers');
+        if (res.ok) {
+          this.allModifiersCatalog = await res.json();
+        }
+      } catch (e) {
+        console.error("Error cargando modificadores:", e);
+      }
+    }
+
+    this.modSelSyncUI();
+    document.getElementById('modal-modifier-selector').classList.add('active');
+  },
+
+  closeModifierSelector() {
+    document.getElementById('modal-modifier-selector').classList.remove('active');
+    this.updateTicket();
+  },
+
+  modSelSetLetter(letter) {
+    this.modSelLetter = letter;
+    this.modSelSyncUI();
+  },
+
+  modSelSetAction(action) {
+    this.modSelAction = action;
+    this.modSelSyncUI();
+  },
+
+  modSelToggleMultiplier(mult) {
+    this.modSelMultiplier = (this.modSelMultiplier === mult) ? 1 : mult;
+    this.modSelSyncUI();
+  },
+
+  modSelSyncUI() {
+    // Multiplier buttons
+    const b2 = document.getElementById('modsel-btn-2x');
+    const b3 = document.getElementById('modsel-btn-3x');
+    if (b2) b2.classList.toggle('active', this.modSelMultiplier === 2);
+    if (b3) b3.classList.toggle('active', this.modSelMultiplier === 3);
+
+    // Alphabet buttons
+    const allBtn = document.getElementById('modsel-alpha-ALL');
+    if (allBtn) allBtn.classList.toggle('active', this.modSelLetter === 'ALL');
+    document.querySelectorAll('#modsel-alpha-grid .modsel-alpha-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-letter') === this.modSelLetter);
+    });
+
+    // Action buttons
+    document.querySelectorAll('.modsel-actions-col .modsel-act-btn').forEach(btn => {
+      btn.classList.toggle('active', btn.getAttribute('data-mod-action') === this.modSelAction);
+    });
+
+    this.modSelRenderCatalog();
+    this.modSelRenderOrderedItems();
+    this.modSelRenderAppliedMods();
+  },
+
+  modSelRenderCatalog() {
+    const grid = document.getElementById('modsel-modifiers-grid');
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    const actionPrefixes = {
+      'NO': ['NO ', 'SIN '],
+      'LIGERO': ['LIGERO ', 'LITE '],
+      'EXTRA': ['EXTRA '],
+      'AGREGAR': ['AGREGAR ', 'ADD '],
+      'INTERCAMBIAR': ['INTERCAMBIAR ', 'SUB '],
+      'TODOS': null
+    };
+    const requiredPrefixes = actionPrefixes[this.modSelAction];
+
+    const filtered = this.allModifiersCatalog.filter(m => {
+      const upper = (m.name || "").trim().toUpperCase();
+      if (!upper) return false;
+
+      // Filtrado exacto como Aldelo POS según la acción seleccionada (No..., Ligero..., Extra..., Agregar..., Intercambiar..., Todos...)
+      if (requiredPrefixes) {
+        const matchesAction = requiredPrefixes.some(p => upper.startsWith(p));
+        if (!matchesAction) return false;
+      }
+
+      if (this.modSelLetter === 'ALL') return true;
+      if (this.modSelLetter === '#') return /^[0-9]/.test(upper);
+      if (this.modSelLetter === '@') return /^[^A-Z0-9]/.test(upper);
+      return upper.startsWith(this.modSelLetter);
+    });
+
+    if (filtered.length === 0) {
+      return;
+    }
+
+    filtered.forEach(m => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'modsel-mod-btn';
+      const costHtml = (m.cost && m.cost > 0) ? `<span class="modsel-mod-price">$${Number(m.cost).toFixed(2)}</span>` : '';
+      btn.innerHTML = `<span>${m.name}</span>${costHtml}`;
+      btn.onclick = () => this.modSelApplyModifier(m);
+      grid.appendChild(btn);
+    });
+  },
+
+  showModLockedModal() {
+    document.getElementById('modal-mod-locked').classList.add('active');
+  },
+
+  closeModLockedModal() {
+    document.getElementById('modal-mod-locked').classList.remove('active');
+  },
+
+  modSelCheckEditable() {
+    const item = this.orderItems[this.modSelItemIndex];
+    if (!item || item.cancelled) {
+      this.showToast("Seleccione un artículo válido", true);
+      return null;
+    }
+    if (item.is_existing) {
+      this.showModLockedModal();
+      return null;
+    }
+    return item;
+  },
+
+  modSelApplyModifier(mod) {
+    const item = this.modSelCheckEditable();
+    if (!item) return;
+    if (!Array.isArray(item.modifiers)) item.modifiers = [];
+
+    const mult = this.modSelMultiplier || 1;
+    const multPrefix = mult > 1 ? `${mult}x ` : '';
+
+    const unitCost = Number(mod.cost || 0);
+    const finalCost = Number((unitCost * mult).toFixed(2));
+    const finalName = `${multPrefix}${mod.name}`.trim();
+
+    item.modifiers.push({
+      id: mod.id || 0,
+      name: finalName,
+      cost: finalCost
+    });
+
+    this.modSelAppliedIndex = item.modifiers.length - 1;
+    this.modSelMultiplier = 1;
+    this.modSelSyncUI();
+    this.updateTicket();
+  },
+
+  modSelRenderOrderedItems() {
+    const list = document.getElementById('modsel-ordered-list');
+    if (!list) return;
+    list.innerHTML = "";
+
+    this.orderItems.forEach((oi, idx) => {
+      if (oi.cancelled) return;
+      const row = document.createElement('div');
+      row.className = `modsel-order-row ${idx === this.modSelItemIndex ? 'selected' : ''}`;
+      const sentPrefix = oi.is_existing ? '*' : '';
+      const modCost = (oi.modifiers || []).reduce((s, m) => s + Number(m.cost || 0), 0);
+      const total = ((Number(oi.unit_price || 0) + modCost) * Number(oi.quantity || 1)).toFixed(2);
+      row.innerHTML = `<span>${oi.quantity} ${sentPrefix}${oi.name}</span><span>$${total}</span>`;
+      row.onclick = () => {
+        this.modSelItemIndex = idx;
+        this.modSelAppliedIndex = -1;
+        this.modSelRenderOrderedItems();
+        this.modSelRenderAppliedMods();
+      };
+      list.appendChild(row);
+    });
+  },
+
+  modSelRenderAppliedMods() {
+    const list = document.getElementById('modsel-applied-list');
+    if (!list) return;
+    list.innerHTML = "";
+
+    const item = this.orderItems[this.modSelItemIndex];
+    if (!item || !item.modifiers || item.modifiers.length === 0) return;
+
+    item.modifiers.forEach((m, idx) => {
+      const row = document.createElement('div');
+      row.className = `modsel-applied-row ${idx === this.modSelAppliedIndex ? 'selected' : ''}`;
+      const costStr = Number(m.cost || 0).toFixed(2);
+      row.textContent = `${m.name} ${costStr}Cada uno`;
+      row.onclick = () => {
+        this.modSelAppliedIndex = (this.modSelAppliedIndex === idx) ? -1 : idx;
+        this.modSelRenderAppliedMods();
+      };
+      list.appendChild(row);
+    });
+  },
+
+  modSelScrollItems(delta) {
+    const validIdx = this.orderItems
+      .map((it, i) => (!it.cancelled ? i : -1))
+      .filter(i => i >= 0);
+    if (validIdx.length === 0) return;
+    const pos = validIdx.indexOf(this.modSelItemIndex);
+    const nextPos = Math.max(0, Math.min(validIdx.length - 1, (pos === -1 ? 0 : pos) + delta));
+    this.modSelItemIndex = validIdx[nextPos];
+    this.modSelAppliedIndex = -1;
+    this.modSelRenderOrderedItems();
+    this.modSelRenderAppliedMods();
+  },
+
+  modSelScrollApplied(delta) {
+    const item = this.orderItems[this.modSelItemIndex];
+    if (!item || !item.modifiers || item.modifiers.length === 0) return;
+    const next = Math.max(0, Math.min(item.modifiers.length - 1, (this.modSelAppliedIndex < 0 ? 0 : this.modSelAppliedIndex) + delta));
+    this.modSelAppliedIndex = next;
+    this.modSelRenderAppliedMods();
+  },
+
+  modSelRemoveSelectedMod() {
+    const item = this.modSelCheckEditable();
+    if (!item) return;
+    if (!item.modifiers || this.modSelAppliedIndex < 0 || !item.modifiers[this.modSelAppliedIndex]) {
+      this.showToast("Seleccione un modificador de la lista inferior para quitar", true);
+      return;
+    }
+    item.modifiers.splice(this.modSelAppliedIndex, 1);
+    this.modSelAppliedIndex = Math.min(this.modSelAppliedIndex, item.modifiers.length - 1);
+    this.modSelRenderOrderedItems();
+    this.modSelRenderAppliedMods();
+    this.updateTicket();
+  },
+
+  modSelChangePrice() {
+    const item = this.modSelCheckEditable();
+    if (!item) return;
+    if (!item.modifiers || this.modSelAppliedIndex < 0 || !item.modifiers[this.modSelAppliedIndex]) {
+      this.showToast("Seleccione primero un modificador aplicado en la lista inferior", true);
+      return;
+    }
+    const mod = item.modifiers[this.modSelAppliedIndex];
+    this.keyboardModalMode = 'modifier_price';
+    const badge = document.getElementById('aldelo-reason-badge');
+    if (badge) badge.innerHTML = 'Cambiar precio<br>del modificador';
+    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
+    if (closeBtn) closeBtn.style.display = 'flex';
+    const inp = document.getElementById('cancel-reason-input');
+    if (inp) {
+      inp.value = Number(mod.cost || 0).toFixed(2);
+      inp.placeholder = "Ingrese el nuevo precio (ej: 1.50)";
+    }
+    this.reasonCapsLock = true;
+    this.updateReasonKeyboardCapsUI();
+    document.getElementById('modal-cancel-reason').classList.add('active');
+    if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 60);
+  },
+
+  modSelManualEntry() {
+    if (!this.modSelCheckEditable()) return;
+    this.keyboardModalMode = 'manual_modifier';
+    const badge = document.getElementById('aldelo-reason-badge');
+    if (badge) badge.innerHTML = 'Entrada manual<br>de modificador';
+    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
+    if (closeBtn) closeBtn.style.display = 'flex';
+    const inp = document.getElementById('cancel-reason-input');
+    if (inp) {
+      inp.value = "";
+      inp.placeholder = "Escriba el modificador manual...";
+    }
+    this.reasonCapsLock = true;
+    this.updateReasonKeyboardCapsUI();
+    document.getElementById('modal-cancel-reason').classList.add('active');
+    if (inp) setTimeout(() => inp.focus(), 60);
+  },
+
+  modSelAddNote() {
+    if (!this.modSelCheckEditable()) return;
+    this.keyboardModalMode = 'modifier_note';
+    const badge = document.getElementById('aldelo-reason-badge');
+    if (badge) badge.innerHTML = 'Ingrese nota<br>para cocina';
+    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
+    if (closeBtn) closeBtn.style.display = 'flex';
+    const inp = document.getElementById('cancel-reason-input');
+    if (inp) {
+      inp.value = "";
+      inp.placeholder = "Escriba la nota especial...";
+    }
+    this.reasonCapsLock = true;
+    this.updateReasonKeyboardCapsUI();
+    document.getElementById('modal-cancel-reason').classList.add('active');
+    if (inp) setTimeout(() => inp.focus(), 60);
   },
 
   actionQuantity() {
@@ -1756,7 +2240,222 @@ const app = {
     this.showToast(`Re-ordenado: ${clone.name}`);
   },
 
-  actionDiscount() { this.showToast("Función Descuento (Gestión Caja)"); },
+  // --- DESCUENTOS (4 VENTANAS ALDELO POS) ---
+  discountsCatalog: [],
+  discountMode: 'order', // 'order' | 'item'
+  discountTargetItemIndex: -1,
+  orderDiscount: null,
+  cashDiscountAmount: 0,
+  discountCashDigits: "",
+
+  actionDiscount() {
+    const activeItems = this.orderItems.filter(it => !it.cancelled);
+    if (activeItems.length === 0) {
+      this.showToast("No hay artículos en la comanda para descontar", true);
+      return;
+    }
+    document.getElementById('modal-discount-type').classList.add('active');
+  },
+
+  closeDiscountTypeModal() {
+    document.getElementById('modal-discount-type').classList.remove('active');
+  },
+
+  async openDiscountSelectModal(mode = 'order', itemIdx = -1) {
+    this.discountMode = mode;
+    this.discountTargetItemIndex = itemIdx;
+    document.getElementById('modal-discount-type').classList.remove('active');
+    document.getElementById('modal-discount-items').classList.remove('active');
+
+    if (this.discountsCatalog.length === 0) {
+      try {
+        const res = await fetch('/api/discounts');
+        if (res.ok) this.discountsCatalog = await res.json();
+      } catch (e) {
+        console.error("Error cargando descuentos:", e);
+      }
+    }
+
+    const grid = document.getElementById('discount-select-grid');
+    if (grid) {
+      grid.innerHTML = "";
+      const list = this.discountsCatalog.filter(d => {
+        if (mode === 'order' && d.order_not_avail) return false;
+        if (mode === 'item' && d.item_not_avail) return false;
+        return true;
+      });
+      list.forEach(d => {
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'aldelo-disc-blue-card';
+        const valText = (d.basis === '1')
+          ? `-${Number(d.amount)}%`
+          : `-$${Number(d.amount).toFixed(2)}`;
+        btn.innerHTML = `
+          <span class="disc-sub">Identificación del descuento: ${d.id}</span>
+          <span>${d.name}</span>
+          <span class="disc-val">${valText}</span>
+        `;
+        btn.onclick = () => this.applySelectedDiscount(d);
+        grid.appendChild(btn);
+      });
+    }
+
+    document.getElementById('modal-discount-select').classList.add('active');
+  },
+
+  closeDiscountSelectModal() {
+    document.getElementById('modal-discount-select').classList.remove('active');
+  },
+
+  openDiscountItemsModal() {
+    document.getElementById('modal-discount-type').classList.remove('active');
+    const grid = document.getElementById('discount-items-grid');
+    if (grid) {
+      grid.innerHTML = "";
+      this.orderItems.forEach((oi, idx) => {
+        if (oi.cancelled) return;
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'aldelo-disc-blue-card';
+        const modsHtml = (oi.modifiers || [])
+          .map(m => `<span class="disc-sub">(${m.name})</span>`)
+          .join('');
+        btn.innerHTML = `
+          <span>${oi.quantity}</span>
+          <span>${oi.name}</span>
+          ${modsHtml}
+        `;
+        btn.onclick = () => this.openDiscountSelectModal('item', idx);
+        grid.appendChild(btn);
+      });
+    }
+    document.getElementById('modal-discount-items').classList.add('active');
+  },
+
+  closeDiscountItemsModal() {
+    document.getElementById('modal-discount-items').classList.remove('active');
+  },
+
+  async applySelectedDiscount(disc) {
+    document.getElementById('modal-discount-select').classList.remove('active');
+
+    if (this.discountMode === 'item' && this.discountTargetItemIndex >= 0) {
+      const item = this.orderItems[this.discountTargetItemIndex];
+      if (!item || item.cancelled) return;
+      const modCost = (item.modifiers || []).reduce((s, m) => s + Number(m.cost || 0), 0);
+      const gross = (Number(item.unit_price || 0) + modCost) * Number(item.quantity || 1);
+      const discUsed = (disc.basis === '1')
+        ? Number((gross * (Number(disc.amount) / 100.0)).toFixed(2))
+        : Number(Math.min(gross, Number(disc.amount)).toFixed(2));
+      item.discount_id = disc.id;
+      item.discount_label = disc.name;
+      item.discount_used = discUsed;
+
+      if (this.currentOrderId && item.tx_id) {
+        try {
+          await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({
+              mode: 'item',
+              discount_id: disc.id,
+              tx_id: item.tx_id,
+              employee_id: this.currentWaiter ? this.currentWaiter.id : 1
+            })
+          });
+        } catch (e) {
+          console.error("Error aplicando descuento artículo:", e);
+        }
+      }
+      this.updateTicket();
+      this.showToast(`Descuento aplicado a ${item.name}: ${disc.name}`);
+      return;
+    }
+
+    // Descuento a toda la orden
+    this.orderDiscount = disc;
+    if (this.currentOrderId) {
+      try {
+        await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'order',
+            discount_id: disc.id,
+            employee_id: this.currentWaiter ? this.currentWaiter.id : 1
+          })
+        });
+      } catch (e) {
+        console.error("Error aplicando descuento orden:", e);
+      }
+    }
+    this.updateTicket();
+    this.showToast(`Descuento aplicado a la orden: ${disc.name}`);
+  },
+
+  openDiscountCashModal() {
+    document.getElementById('modal-discount-type').classList.remove('active');
+    this.discountCashDigits = "";
+    this.updateDiscountCashDisplay();
+    document.getElementById('modal-discount-cash').classList.add('active');
+  },
+
+  closeDiscountCashModal() {
+    document.getElementById('modal-discount-cash').classList.remove('active');
+  },
+
+  updateDiscountCashDisplay() {
+    const el = document.getElementById('discount-cash-display');
+    if (!el) return;
+    if (!this.discountCashDigits) {
+      el.textContent = "";
+      return;
+    }
+    const cents = parseInt(this.discountCashDigits, 10) || 0;
+    el.textContent = `$${(cents / 100.0).toFixed(2)}`;
+  },
+
+  discountCashPress(digit) {
+    if (this.discountCashDigits.length < 7) {
+      this.discountCashDigits += String(digit);
+      this.updateDiscountCashDisplay();
+    }
+  },
+
+  discountCashBackspace() {
+    this.discountCashDigits = this.discountCashDigits.slice(0, -1);
+    this.updateDiscountCashDisplay();
+  },
+
+  async confirmDiscountCash() {
+    const cents = parseInt(this.discountCashDigits, 10) || 0;
+    const amount = Number((cents / 100.0).toFixed(2));
+    this.closeDiscountCashModal();
+    if (amount <= 0) {
+      this.cashDiscountAmount = 0;
+      this.updateTicket();
+      return;
+    }
+    this.cashDiscountAmount = amount;
+    if (this.currentOrderId) {
+      try {
+        await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            mode: 'cash',
+            cash_amount: amount,
+            employee_id: this.currentWaiter ? this.currentWaiter.id : 1
+          })
+        });
+      } catch (e) {
+        console.error("Error aplicando descuento en efectivo:", e);
+      }
+    }
+    this.updateTicket();
+    this.showToast(`Descuento en efectivo aplicado: -$${amount.toFixed(2)}`);
+  },
   actionSurcharge() { this.showToast("Función Sobrecargo"); },
   actionHold() { this.showToast("Plato marcado en Espera"); },
   actionDetails() {
@@ -1766,7 +2465,198 @@ const app = {
     }
   },
   actionWeight() { this.showToast("Balanza no conectada"); },
-  actionSplit() { this.showToast("Dividir cuenta en caja"); },
+  // --- DIVIDIR LA ORDEN (ALDELO POS SPLIT CHECK) ---
+  splitChecks: [],
+  splitSelectedKeys: new Set(),
+  splitMode: 'platillo',
+
+  actionSplit() {
+    const activeItems = this.orderItems
+      .map((oi, idx) => ({ ...oi, _splitKey: `${idx}_${oi.tx_id || 'new'}` }))
+      .filter(oi => !oi.cancelled);
+    if (activeItems.length === 0) {
+      this.showToast("No hay platos en la orden para dividir", true);
+      return;
+    }
+    this.splitChecks = [activeItems];
+    this.splitSelectedKeys = new Set();
+    this.splitMode = 'platillo';
+    const modeEl = document.getElementById('split-mode-label');
+    if (modeEl) modeEl.textContent = 'POR: Platillo';
+    this.renderSplitChecks();
+    document.getElementById('modal-split-order').classList.add('active');
+  },
+
+  closeSplitOrderModal() {
+    document.getElementById('modal-split-order').classList.remove('active');
+    this.splitChecks = [];
+    this.splitSelectedKeys = new Set();
+  },
+
+  splitAddCheck() {
+    this.splitChecks.push([]);
+    // Si ya había platos seleccionados, moverlos automáticamente a la nueva cuenta agregada
+    if (this.splitSelectedKeys.size > 0) {
+      this.splitMoveSelectedTo(this.splitChecks.length - 1);
+    } else {
+      this.renderSplitChecks();
+    }
+  },
+
+  splitRemoveEmptyCheck() {
+    if (this.splitChecks.length <= 1) return;
+    const lastIdx = this.splitChecks.length - 1;
+    if (this.splitChecks[lastIdx].length === 0) {
+      this.splitChecks.pop();
+      this.renderSplitChecks();
+    } else {
+      this.showToast("Mueva los platos de la última cuenta antes de quitarla", true);
+    }
+  },
+
+  splitSelectAll() {
+    const first = this.splitChecks[0] || [];
+    if (first.length === 0) return;
+    const allSelected = first.every(it => this.splitSelectedKeys.has(it._splitKey));
+    if (allSelected) {
+      this.splitSelectedKeys.clear();
+    } else {
+      first.forEach(it => this.splitSelectedKeys.add(it._splitKey));
+    }
+    this.renderSplitChecks();
+  },
+
+  splitToggleMode() {
+    this.splitMode = (this.splitMode === 'platillo') ? 'igual' : 'platillo';
+    const modeEl = document.getElementById('split-mode-label');
+    if (modeEl) modeEl.textContent = (this.splitMode === 'platillo') ? 'POR: Platillo' : 'POR: Igual';
+  },
+
+  splitToggleItem(key, event) {
+    if (event) event.stopPropagation();
+    if (this.splitSelectedKeys.has(key)) {
+      this.splitSelectedKeys.delete(key);
+    } else {
+      this.splitSelectedKeys.add(key);
+    }
+    this.renderSplitChecks();
+  },
+
+  splitMoveSelectedTo(targetCheckIdx) {
+    if (this.splitSelectedKeys.size === 0) return;
+    const moving = [];
+    this.splitChecks = this.splitChecks.map((chk, cIdx) => {
+      if (cIdx === targetCheckIdx) return chk;
+      const keep = [];
+      chk.forEach(it => {
+        if (this.splitSelectedKeys.has(it._splitKey)) {
+          moving.push(it);
+        } else {
+          keep.push(it);
+        }
+      });
+      return keep;
+    });
+    this.splitChecks[targetCheckIdx].push(...moving);
+    this.splitSelectedKeys.clear();
+    this.renderSplitChecks();
+  },
+
+  splitScrollPaper(checkIdx, delta) {
+    const paper = document.getElementById(`split-paper-${checkIdx}`);
+    if (paper) paper.scrollTop += delta;
+  },
+
+  renderSplitChecks() {
+    const row = document.getElementById('split-checks-row');
+    const cntEl = document.getElementById('split-check-count');
+    const remEl = document.getElementById('split-remove-label');
+    if (cntEl) cntEl.textContent = String(this.splitChecks.length);
+    if (remEl) remEl.textContent = (this.splitChecks.length > 1 && this.splitChecks[this.splitChecks.length - 1].length === 0) ? 'Quitar' : '';
+    if (!row) return;
+    row.innerHTML = "";
+
+    const hasSelection = this.splitSelectedKeys.size > 0;
+
+    this.splitChecks.forEach((chk, cIdx) => {
+      const col = document.createElement('div');
+      col.className = `split-check-col ${hasSelection ? 'target-hint' : ''}`;
+
+      const paper = document.createElement('div');
+      paper.className = 'split-check-paper';
+      paper.id = `split-paper-${cIdx}`;
+      paper.onclick = () => this.splitMoveSelectedTo(cIdx);
+
+      chk.forEach(it => {
+        const isSel = this.splitSelectedKeys.has(it._splitKey);
+        const modCost = (it.modifiers || []).reduce((s, m) => s + Number(m.cost || 0), 0);
+        const total = ((Number(it.unit_price || 0) + modCost) * Number(it.quantity || 1)).toFixed(2);
+        const itemDiv = document.createElement('div');
+        itemDiv.className = `split-item-row ${isSel ? 'selected' : ''}`;
+        itemDiv.innerHTML = `
+          <div>${it.name} $${total}</div>
+          ${(it.modifiers || []).map(m => `<div class="split-item-mod">${m.name}</div>`).join('')}
+        `;
+        itemDiv.onclick = (ev) => this.splitToggleItem(it._splitKey, ev);
+        paper.appendChild(itemDiv);
+      });
+
+      const footer = document.createElement('div');
+      footer.className = 'split-check-footer';
+      footer.innerHTML = `
+        <button type="button" class="split-foot-btn" onclick="app.splitScrollPaper(${cIdx}, -80)">▲</button>
+        <div class="split-foot-num">${cIdx + 1}</div>
+        <button type="button" class="split-foot-btn" onclick="app.splitScrollPaper(${cIdx}, 80)">▼</button>
+      `;
+
+      col.appendChild(paper);
+      col.appendChild(footer);
+      row.appendChild(col);
+    });
+  },
+
+  async confirmSplitOrder() {
+    const newChecks = this.splitChecks.slice(1).filter(chk => chk.length > 0);
+    if (newChecks.length === 0) {
+      this.closeSplitOrderModal();
+      return;
+    }
+
+    if (!this.currentOrderId) {
+      this.showToast("Envíe primero la orden (Listo) antes de dividir la cuenta", true);
+      return;
+    }
+
+    const splitsPayload = newChecks.map(chk => chk.map(it => it.tx_id).filter(Boolean));
+    const hasValidTxs = splitsPayload.some(arr => arr.length > 0);
+    if (!hasValidTxs) {
+      this.showToast("Solo se pueden dividir platos ya comandados (con asterisco *)", true);
+      return;
+    }
+
+    try {
+      const res = await fetch(`/api/orders/${this.currentOrderId}/split`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ splits: splitsPayload })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "No se pudo dividir la orden");
+      }
+      const data = await res.json();
+      const totalCreated = (data.created_order_ids || []).length;
+      this.closeSplitOrderModal();
+      this.showToast(`¡Orden dividida en ${totalCreated + 1} cuentas!`);
+      if (this.selectedTable && this.selectedTable.id) {
+        await this.openTableChecks(this.selectedTable.id);
+      } else {
+        await this.openExistingOrder(this.currentOrderId);
+      }
+    } catch (e) {
+      this.showToast(e.message, true);
+    }
+  },
   actionCombine() { this.showToast("Combinar cuentas en caja"); },
 
   // --- MODAL CANTIDAD (FLUJO ALDELO: CANTIDAD -> SELECCIONAR PRODUCTO) ---
@@ -1926,9 +2816,10 @@ const app = {
       const isCanc = (oi.cancelled === true);
       row.className = `reduce-item-row ${idx === this.reduceSelectedIndex ? 'selected' : ''} ${isCanc ? 'cancelled' : ''}`;
       
+      const sentPrefix = oi.is_existing ? '*' : '';
       const priceStr = `$${(oi.unit_price || 0).toFixed(2)}`;
       row.innerHTML = `
-        <span>${oi.quantity} *${oi.name} ${isCanc ? '** CANCELADO **' : ''}</span>
+        <span>${oi.quantity} ${sentPrefix}${oi.name} ${isCanc ? '** CANCELADO **' : ''}</span>
         <span>${isCanc ? '$0.00' : priceStr}</span>
       `;
       row.onclick = () => {
@@ -1944,8 +2835,8 @@ const app = {
     const item = this.orderItems[this.reduceSelectedIndex];
     if (item.cancelled) return;
 
-    // Al momento de reducir: solicitar código con nivel de acceso configurado en Aldelo ('Void Order')
-    if (!this.cancelAuthorizedEmployee) {
+    // Solo pedir código si el producto YA fue comandado (tiene asterisco / is_existing)
+    if (item.is_existing && !this.cancelAuthorizedEmployee) {
       this.openCancelPinModal('reduce');
       return;
     }
@@ -1963,8 +2854,8 @@ const app = {
     const item = this.orderItems[this.reduceSelectedIndex];
     if (item.cancelled) return;
 
-    // Al momento de cancelar línea: solicitar código con nivel de acceso configurado en Aldelo ('Void Order')
-    if (!this.cancelAuthorizedEmployee) {
+    // Solo pedir código si el producto YA fue comandado (tiene asterisco / is_existing)
+    if (item.is_existing && !this.cancelAuthorizedEmployee) {
       this.openCancelPinModal('cancel_line');
       return;
     }
@@ -1999,13 +2890,34 @@ const app = {
     return false;
   },
 
+  hasExistingReduceChanges() {
+    if (!this.reduceSnapshot) return false;
+    for (let i = 0; i < this.orderItems.length; i++) {
+      const orig = this.reduceSnapshot[i];
+      const cur = this.orderItems[i];
+      if (!orig || !orig.is_existing) continue;
+      if ((cur.cancelled === true) !== (orig.cancelled === true)) return true;
+      if (Number(cur.quantity) !== Number(orig.quantity)) return true;
+    }
+    return false;
+  },
+
   confirmReduceItems() {
     document.getElementById('modal-reduce-items').classList.remove('active');
     if (!this.hasReduceChanges()) {
       this.reduceSnapshot = null;
       return;
     }
-    // Paso siguiente: Perdidas / No perdidas
+    // Si solo se modificaron/eliminaron platos nuevos (sin asterisco / no comandados), aplicar directo sin pedir motivo ni pérdida
+    if (!this.hasExistingReduceChanges()) {
+      this.orderItems = this.orderItems.filter(it => !(!it.is_existing && it.cancelled));
+      this.reduceSnapshot = null;
+      this.selectedTicketItemIndex = -1;
+      this.updateTicket();
+      this.showToast("Artículos actualizados");
+      return;
+    }
+    // Paso siguiente (para artículos ya comandados): Perdidas / No perdidas
     document.getElementById('modal-cancel-loss').classList.add('active');
   },
 
@@ -2022,15 +2934,61 @@ const app = {
     this.cancelIsLoss = !!isLoss;
     document.getElementById('modal-cancel-loss').classList.remove('active');
     // Paso siguiente: Razón de la cancelación
+    this.keyboardModalMode = 'cancel_reason';
+    const badge = document.getElementById('aldelo-reason-badge');
+    if (badge) badge.innerHTML = 'Razón de la<br>cancelación';
+    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
+    if (closeBtn) closeBtn.style.display = 'none';
     const inp = document.getElementById('cancel-reason-input');
     if (inp) {
       inp.value = "";
+      inp.placeholder = "Escriba la razón de la cancelación...";
     }
     this.reasonCapsLock = true;
     this.updateReasonKeyboardCapsUI();
     document.getElementById('modal-cancel-reason').classList.add('active');
     if (inp) {
       setTimeout(() => inp.focus(), 60);
+    }
+  },
+
+  // --- NOMBRE DEL CLIENTE (TECLADO ALDELO) ---
+  customerName: "",
+  keyboardModalMode: "cancel_reason",
+
+  updateCustomerNameDisplay() {
+    const row = document.getElementById('ticket-customer-row');
+    const title = document.getElementById('ticket-customer-title');
+    if (!row || !title) return;
+    const clean = (this.customerName || "").trim();
+    if (clean) {
+      title.textContent = `Cliente: ${clean}`;
+      row.style.display = 'flex';
+    } else {
+      title.textContent = '';
+      row.style.display = 'none';
+    }
+  },
+
+  openCustomerNameModal() {
+    this.keyboardModalMode = 'customer_name';
+    const badge = document.getElementById('aldelo-reason-badge');
+    if (badge) badge.innerHTML = 'Ingrese el nombre<br>del cliente';
+    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
+    if (closeBtn) closeBtn.style.display = 'flex';
+    const inp = document.getElementById('cancel-reason-input');
+    if (inp) {
+      inp.value = this.customerName || "";
+      inp.placeholder = "Ingrese el nombre del cliente...";
+    }
+    this.reasonCapsLock = true;
+    this.updateReasonKeyboardCapsUI();
+    document.getElementById('modal-cancel-reason').classList.add('active');
+    if (inp) {
+      setTimeout(() => {
+        inp.focus();
+        inp.setSelectionRange(inp.value.length, inp.value.length);
+      }, 60);
     }
   },
 
@@ -2112,6 +3070,9 @@ const app = {
 
   reasonCancel() {
     document.getElementById('modal-cancel-reason').classList.remove('active');
+    if (this.keyboardModalMode !== 'cancel_reason') {
+      return;
+    }
     if (this.reduceSnapshot) {
       this.orderItems = JSON.parse(JSON.stringify(this.reduceSnapshot));
       this.reduceSnapshot = null;
@@ -2120,9 +3081,66 @@ const app = {
     this.showToast("Cancelación anulada");
   },
 
-  reasonFinish() {
+  async reasonFinish() {
     const inp = document.getElementById('cancel-reason-input');
     const txt = inp ? inp.value.trim() : "";
+
+    if (this.keyboardModalMode === 'manual_modifier' || this.keyboardModalMode === 'modifier_note') {
+      document.getElementById('modal-cancel-reason').classList.remove('active');
+      if (!txt) return;
+      const item = this.orderItems[this.modSelItemIndex];
+      if (item && !item.cancelled) {
+        if (!Array.isArray(item.modifiers)) item.modifiers = [];
+        const label = (this.keyboardModalMode === 'modifier_note') ? `NOTA: ${txt}` : txt;
+        item.modifiers.push({ id: 0, name: label, cost: 0.0 });
+        this.modSelAppliedIndex = item.modifiers.length - 1;
+        this.modSelRenderOrderedItems();
+        this.modSelRenderAppliedMods();
+        this.updateTicket();
+      }
+      return;
+    }
+
+    if (this.keyboardModalMode === 'modifier_price') {
+      document.getElementById('modal-cancel-reason').classList.remove('active');
+      const parsed = parseFloat(txt.replace(',', '.'));
+      if (isNaN(parsed) || parsed < 0) {
+        this.showToast("Precio inválido", true);
+        return;
+      }
+      const item = this.orderItems[this.modSelItemIndex];
+      if (item && item.modifiers && item.modifiers[this.modSelAppliedIndex]) {
+        item.modifiers[this.modSelAppliedIndex].cost = Number(parsed.toFixed(2));
+        this.modSelRenderOrderedItems();
+        this.modSelRenderAppliedMods();
+        this.updateTicket();
+        this.showToast(`Precio actualizado a $${parsed.toFixed(2)}`);
+      }
+      return;
+    }
+
+    if (this.keyboardModalMode === 'customer_name') {
+      document.getElementById('modal-cancel-reason').classList.remove('active');
+      this.customerName = txt;
+      this.updateCustomerNameDisplay();
+      if (this.currentOrderId) {
+        try {
+          const res = await fetch(`/api/orders/${this.currentOrderId}/customer-name`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ customer_name: txt })
+          });
+          if (!res.ok) throw new Error("No se pudo guardar el nombre del cliente");
+          this.showToast(txt ? `Cliente: ${txt}` : "Nombre de cliente eliminado");
+        } catch (e) {
+          this.showToast(e.message, true);
+        }
+      } else {
+        this.showToast(txt ? `Cliente: ${txt}` : "Nombre de cliente limpiado");
+      }
+      return;
+    }
+
     if (!txt) {
       this.showToast("Ingrese la razón de la cancelación", true);
       if (inp) inp.focus();
@@ -2144,7 +3162,7 @@ const app = {
 
     this.orderItems.forEach((cur, idx) => {
       const orig = snapshot[idx];
-      if (!orig) return;
+      if (!orig || !orig.is_existing) return;
       const wasCancelled = (orig.cancelled === true);
       const isNowCancelled = (cur.cancelled === true);
 
@@ -2161,6 +3179,9 @@ const app = {
         kitchenCancelledItems.push({ name: cur.name, quantity: diff });
       }
     });
+
+    // Eliminar de la lista local los artículos nuevos (no comandados) que hayan sido cancelados
+    this.orderItems = this.orderItems.filter(it => !(!it.is_existing && it.cancelled));
 
     // Si la orden ya está grabada en la base de datos de Aldelo
     if (this.currentOrderId && (newlyCancelledTxs.length > 0 || reducedItemsPayload.length > 0)) {
@@ -2204,7 +3225,10 @@ const app = {
   },
 
   promptChangeGuests() {
-    document.getElementById('guests-display').textContent = this.guestCount;
+    this.isEditingExistingOrderGuests = true;
+    document.getElementById('guests-display').textContent = String(this.guestCount || 1);
+    const backBtn = document.getElementById('btn-guests-back');
+    if (backBtn) backBtn.textContent = 'Volver a la Orden';
     this.showScreen('screen-guests');
   },
 
@@ -2266,6 +3290,7 @@ const app = {
           table_id: this.selectedTable.id,
           employee_id: this.currentWaiter ? this.currentWaiter.id : 5,
           guests: this.guestCount,
+          customer_name: this.customerName || null,
           items: this.orderItems
         };
 

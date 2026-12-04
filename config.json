@@ -2,5 +2,17 @@
   "database_path": "C:\\Users\\echoe\\Videos\\21 gramos nullomati\\21 GRAMOS BUIJO.mdb",
   "auto_registry": true,
   "station_id": 5,
-  "port": 8000
+  "port": 8000,
+  "ui_buttons": {
+    "reorder": false,
+    "discounts": true,
+    "surcharge": false,
+    "hold": true,
+    "details": false,
+    "weight": false,
+    "pager": false,
+    "credit": false,
+    "discount_order": false,
+    "misc": false
+  }
 }
