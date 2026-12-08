@@ -13,6 +13,7 @@ sys.path.append(os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from backend.paths import get_static_dir, get_config_path
 from backend import db
 from backend import printer
+from backend import virtual_printer
 
 DEFAULT_UI_BUTTONS = {
     "reorder": False,
@@ -62,6 +63,9 @@ def save_ui_buttons_config(buttons: Dict[str, bool]) -> Dict[str, bool]:
     return merged
 
 app = FastAPI(title="Aldelo Comandero Móvil API", version="1.0.0")
+
+# Iniciar receptor TCP/9100 para la impresora virtual de Windows ('ALDELO VIRTUAL 80MM')
+virtual_printer.start_virtual_printer_tcp_server("127.0.0.1", 9100)
 
 app.add_middleware(
     CORSMiddleware,
@@ -122,6 +126,47 @@ class CustomerNameRequest(BaseModel):
 def read_root():
     return FileResponse(os.path.join(STATIC_DIR, "index.html"))
 
+@app.get("/virtual-printer")
+def read_virtual_printer_page():
+    return FileResponse(os.path.join(STATIC_DIR, "virtual_printer.html"))
+
+@app.get("/api/virtual-prints")
+def api_list_virtual_prints():
+    return {"prints": virtual_printer.list_virtual_prints()}
+
+@app.get("/api/virtual-prints/image/{filename}")
+def api_get_virtual_print_image(filename: str):
+    safe_name = os.path.basename(filename)
+    if not safe_name.endswith(".png"):
+        raise HTTPException(status_code=400, detail="Archivo inválido")
+    fpath = os.path.join(virtual_printer.get_virtual_prints_dir(), safe_name)
+    if not os.path.exists(fpath):
+        raise HTTPException(status_code=404, detail="Imagen no encontrada")
+    return FileResponse(fpath, media_type="image/png")
+
+@app.delete("/api/virtual-prints")
+def api_clear_virtual_prints():
+    removed = virtual_printer.clear_virtual_prints()
+    return {"success": True, "removed": removed}
+
+@app.post("/api/virtual-prints/test")
+def api_test_virtual_print():
+    raw = printer.build_esc_pos_ticket(
+        title="COCINA",
+        table_num="MESA 4",
+        waiter_name="SOPORTE",
+        guests=2,
+        order_id=99999,
+        items=[
+            {"quantity": 2, "name": "HAMBURGUESA 21 GR.", "modifiers": [{"name": "PAPA FRITA H"}, {"name": "SIN CEBOLLA"}]},
+            {"quantity": 1, "name": "TOSTADA PESCADO", "modifiers": [{"name": "Acevichado"}]}
+        ],
+        is_reorder=False,
+        order_type="Mesas"
+    )
+    entry = virtual_printer.render_escpos_to_png(raw, printer_name=virtual_printer.VIRTUAL_PRINTER_NAME, job_title="Prueba Comanda Cocina")
+    return {"success": True, "entry": entry}
+
 @app.get("/manifest.json")
 def get_manifest():
     return FileResponse(os.path.join(STATIC_DIR, "manifest.json"), media_type="application/manifest+json")
@@ -141,12 +186,14 @@ def get_info():
     db_path = db.get_database_path()
     db_name = os.path.basename(db_path)
     station_id = db.get_station_id()
+    track_guest_number = db.get_track_guest_number()
     return {
         "status": "online",
         "system": "Aldelo POS Bridge",
         "local_ip": ip,
         "tax_rate": tax_rate,
         "station_id": station_id,
+        "track_guest_number": track_guest_number,
         "database_name": db_name,
         "database_path": db_path,
         "mobile_url": f"http://{ip}:8000",
@@ -519,6 +566,7 @@ def post_order(req: CreateOrderRequest):
             waiter_name = det.get("waiter_name") if det else "Mesero"
             is_reorder = (req.order_id is not None)
             order_type = det.get("order_type", "Mesas") if det else "Mesas"
+            account_number = det.get("account_number") if det else None
 
             printer.print_ticket(
                 target="kitchen",
@@ -528,7 +576,8 @@ def post_order(req: CreateOrderRequest):
                 order_id=target_order_id,
                 items=items_dict,
                 is_reorder=is_reorder,
-                order_type=order_type
+                order_type=order_type,
+                account_number=account_number
             )
         except Exception as pe:
             print(f"Non-fatal printer error: {pe}")

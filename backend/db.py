@@ -398,6 +398,24 @@ def get_all_modifiers() -> List[Dict[str, Any]]:
     return mods
 
 @with_db_lock
+def get_track_guest_number() -> bool:
+    """Reads GeneralSettings.TrackGuestNumber from Aldelo DB to know if Dine-In prompts for guest count."""
+    try:
+        conn = get_connection()
+        rs = win32com.client.Dispatch("ADODB.Recordset")
+        rs.Open("SELECT TOP 1 TrackGuestNumber FROM GeneralSettings", conn)
+        val = True
+        if not rs.EOF:
+            raw = rs.Fields("TrackGuestNumber").Value
+            if raw is not None:
+                val = bool(raw)
+        rs.Close()
+        conn.Close()
+        return val
+    except Exception:
+        return True
+
+@with_db_lock
 def get_all_station_ids() -> List[int]:
     """Returns list of all configured stations in StationSettings."""
     try:
@@ -704,7 +722,7 @@ def get_menu_groups():
 def get_menu_items(group_id: Optional[int] = None):
     conn = get_connection()
     rs = win32com.client.Dispatch("ADODB.Recordset")
-    sql = "SELECT MenuItemID, MenuItemText, MenuGroupID, MenuCategoryID, DisplayIndex, DefaultUnitPrice, PictureName, HasModifierPopUps, MenuItemType, ButtonColor FROM MenuItems WHERE MenuItemInActive = False AND DisplayIndex >= 0"
+    sql = "SELECT MenuItemID, MenuItemText, MenuGroupID, MenuCategoryID, DisplayIndex, DefaultUnitPrice, PictureName, HasModifierPopUps, ModBuilderTemplateID, MenuItemType, ButtonColor FROM MenuItems WHERE MenuItemInActive = False AND DisplayIndex >= 0"
     if group_id:
         sql += f" AND MenuGroupID = {group_id}"
     sql += " ORDER BY DisplayIndex ASC"
@@ -715,6 +733,8 @@ def get_menu_items(group_id: Optional[int] = None):
         disp_idx = int(rs.Fields("DisplayIndex").Value or 0)
         gid = int(rs.Fields("MenuGroupID").Value or 0)
         btn_color = _convert_color_to_hex(rs.Fields("ButtonColor").Value)
+        mod_builder_id = int(rs.Fields("ModBuilderTemplateID").Value or 0)
+        has_mods = bool(rs.Fields("HasModifierPopUps").Value) or (mod_builder_id > 0)
         
         # En Aldelo POS, la pantalla de ítems SIEMPRE tiene 4 columnas:
         # Columna: disp_idx % 4 (0, 1, 2, 3)
@@ -730,7 +750,8 @@ def get_menu_items(group_id: Optional[int] = None):
             "price": round(float(rs.Fields("DefaultUnitPrice").Value or 0), 2),
             "image": _convert_pic_path(rs.Fields("PictureName").Value),
             "button_color": btn_color,
-            "has_modifiers": bool(rs.Fields("HasModifierPopUps").Value),
+            "has_modifiers": has_mods,
+            "mod_builder_template_id": mod_builder_id,
             "has_choices": (mtype == 2),
             "display_index": disp_idx,
             "grid_row": grid_row,
@@ -745,16 +766,18 @@ def get_menu_items(group_id: Optional[int] = None):
 def get_item_popup_choices(item_id: int) -> List[Dict[str, Any]]:
     conn = get_connection()
     rs = win32com.client.Dispatch("ADODB.Recordset")
-    rs.Open(f"SELECT MenuItemID, MenuItemText, MenuItemPopUpChoiceText, DefaultUnitPrice, PictureName, HasModifierPopUps FROM MenuItems WHERE MenuItemPopUpHeaderID = {item_id} AND MenuItemInActive = False ORDER BY MenuItemID ASC", conn)
+    rs.Open(f"SELECT MenuItemID, MenuItemText, MenuItemPopUpChoiceText, DefaultUnitPrice, PictureName, HasModifierPopUps, ModBuilderTemplateID FROM MenuItems WHERE MenuItemPopUpHeaderID = {item_id} AND MenuItemInActive = False ORDER BY MenuItemID ASC", conn)
     choices = []
     while not rs.EOF:
+        mb_id = int(rs.Fields("ModBuilderTemplateID").Value or 0)
         choices.append({
             "id": int(rs.Fields("MenuItemID").Value),
             "name": str(rs.Fields("MenuItemText").Value or "").strip(),
             "choice_text": str(rs.Fields("MenuItemPopUpChoiceText").Value or rs.Fields("MenuItemText").Value).strip(),
             "price": round(float(rs.Fields("DefaultUnitPrice").Value or 0), 2),
             "image": _convert_pic_path(rs.Fields("PictureName").Value),
-            "has_modifiers": bool(rs.Fields("HasModifierPopUps").Value)
+            "has_modifiers": bool(rs.Fields("HasModifierPopUps").Value) or (mb_id > 0),
+            "mod_builder_template_id": mb_id
         })
         rs.MoveNext()
     rs.Close()
@@ -764,6 +787,84 @@ def get_item_popup_choices(item_id: int) -> List[Dict[str, Any]]:
 @with_db_lock
 def get_item_modifiers(item_id: int):
     conn = get_connection()
+
+    # 1. Primero verificar si el producto usa Constructor de Modificadores (ModBuilderTemplates / ModBuilderDetails)
+    mod_builder_id = 0
+    try:
+        rs_mb = win32com.client.Dispatch("ADODB.Recordset")
+        rs_mb.Open(f"SELECT ModBuilderTemplateID FROM MenuItems WHERE MenuItemID = {int(item_id)}", conn)
+        if not rs_mb.EOF and rs_mb.Fields("ModBuilderTemplateID").Value:
+            mod_builder_id = int(rs_mb.Fields("ModBuilderTemplateID").Value)
+        rs_mb.Close()
+    except Exception:
+        mod_builder_id = 0
+
+    if mod_builder_id > 0:
+        try:
+            rs_t = win32com.client.Dispatch("ADODB.Recordset")
+            rs_t.Open(f"SELECT * FROM ModBuilderTemplates WHERE ModBuilderTemplateID = {mod_builder_id}", conn)
+            if not rs_t.EOF:
+                active_types = []
+                for idx in range(1, 9):
+                    use_val = rs_t.Fields(f"UseModBuilderType{idx}").Value
+                    if bool(use_val):
+                        t_name = str(rs_t.Fields(f"Type{idx}Name").Value or f"Tipo {idx}").strip()
+                        min_sel = int(rs_t.Fields(f"Type{idx}MinSelect").Value or 0)
+                        max_sel = int(rs_t.Fields(f"Type{idx}MaxSelect").Value or 0)
+                        active_types.append({
+                            "type_num": idx,
+                            "title": t_name,
+                            "min_select": min_sel,
+                            "max_select": max_sel
+                        })
+                rs_t.Close()
+
+                if active_types:
+                    rs_d = win32com.client.Dispatch("ADODB.Recordset")
+                    rs_d.Open(
+                        f"SELECT d.ModBuilderType, d.DisplayIndex, d.SelectedAsDefault, "
+                        f"mm.MenuModifierID, mm.MenuModifierText, mm.AdditionalCost "
+                        f"FROM ModBuilderDetails d "
+                        f"INNER JOIN MenuModifiers mm ON d.MenuModifierID = mm.MenuModifierID "
+                        f"WHERE d.ModBuilderTemplateID = {mod_builder_id} "
+                        f"AND (mm.MenuModifierInActive = False OR mm.MenuModifierInActive IS NULL) "
+                        f"ORDER BY d.ModBuilderType ASC, d.DisplayIndex ASC, mm.MenuModifierText ASC",
+                        conn
+                    )
+                    by_type: Dict[int, List[Dict[str, Any]]] = {}
+                    while not rs_d.EOF:
+                        tnum = int(rs_d.Fields("ModBuilderType").Value or 1)
+                        cost = rs_d.Fields("AdditionalCost").Value
+                        by_type.setdefault(tnum, []).append({
+                            "id": int(rs_d.Fields("MenuModifierID").Value),
+                            "name": str(rs_d.Fields("MenuModifierText").Value or "").strip(),
+                            "cost": round(float(cost), 2) if cost is not None else 0.0,
+                            "default": bool(rs_d.Fields("SelectedAsDefault").Value)
+                        })
+                        rs_d.MoveNext()
+                    rs_d.Close()
+
+                    mb_steps = []
+                    for tinfo in active_types:
+                        opts = by_type.get(tinfo["type_num"], [])
+                        if opts:
+                            mb_steps.append({
+                                "sequence": tinfo["type_num"],
+                                "title": tinfo["title"],
+                                "min_select": tinfo["min_select"],
+                                "max_select": tinfo["max_select"],
+                                "is_mod_builder": True,
+                                "options": opts
+                            })
+                    if mb_steps:
+                        conn.Close()
+                        return mb_steps
+            else:
+                rs_t.Close()
+        except Exception as e:
+            print(f"ModBuilder load error (falling back to PopUps): {e}")
+
+    # 2. Fallback: MenuModifierPopUps clásicos
     rs = win32com.client.Dispatch("ADODB.Recordset")
     sql = f"""
     SELECT mmp.PopUpSequenceOrder, mm.MenuModifierID, mm.MenuModifierText, mm.AdditionalCost
@@ -794,6 +895,7 @@ def get_item_modifiers(item_id: int):
         steps.append({
             "sequence": seq,
             "title": f"Seleccione Modificador #{seq}",
+            "is_mod_builder": False,
             "options": steps_dict[seq]
         })
     return steps
@@ -1076,10 +1178,10 @@ def get_open_orders(order_type: Optional[str] = None, search: Optional[str] = No
     orders = []
     type_map = {
         "1": "Mesas",
-        "2": "Bar",
-        "3": "Para Llevar",
-        "4": "Drive-In",
-        "5": "Domicilio"
+        "2": "Para Llevar",
+        "3": "Drive-In",
+        "4": "Domicilio",
+        "5": "Bar"
     }
     status_map = {
         "1": "Abierta",
@@ -1230,7 +1332,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
         dt_str = str(dt_val) if dt_val else ""
 
     otype_raw = str(rs_h.Fields("OrderType").Value or "1").strip()
-    type_map = {"1": "Mesas", "2": "Bar", "3": "Para Llevar", "4": "Drive-In", "5": "Domicilio"}
+    type_map = {"1": "Mesas", "2": "Para Llevar", "3": "Drive-In", "4": "Domicilio", "5": "Bar"}
     otype_text = type_map.get(otype_raw, "Mesas")
 
     fn = str(rs_h.Fields('FirstName').Value or '').strip()

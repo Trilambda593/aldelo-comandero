@@ -8,6 +8,7 @@ import pythoncom
 import win32com.client
 from backend.db import get_database_path, get_station_id, get_connection
 from backend.paths import get_printer_config_path
+from backend.virtual_printer import VIRTUAL_PRINTER_NAME, WINDOWS_VIRTUAL_PRINTER_NAME, render_escpos_to_png
 
 CONFIG_FILE = get_printer_config_path()
 
@@ -101,12 +102,13 @@ def save_printer_config(config: Dict[str, Any]):
         json.dump(config, f, indent=2)
 
 def get_installed_windows_printers() -> List[str]:
+    names = [VIRTUAL_PRINTER_NAME]
     try:
         printers = win32print.EnumPrinters(win32print.PRINTER_ENUM_LOCAL | win32print.PRINTER_ENUM_CONNECTIONS)
-        return [p[2] for p in printers]
+        names.extend([p[2] for p in printers])
     except Exception as e:
         print(f"Error enumerating printers: {e}")
-        return []
+    return names
 
 def resolve_target_printer(station_id: Optional[int] = None, role: str = "receipt") -> Optional[str]:
     """
@@ -163,13 +165,25 @@ def resolve_target_printer(station_id: Optional[int] = None, role: str = "receip
     if cand_b and cand_b in installed:
         return cand_b
 
-    # 4. Fallback a impresoras instaladas físicas de Windows (evitando PDF/AnyDesk si hay una física)
-    physical = [p for p in installed if not any(v in p.lower() for v in ["pdf", "xps", "onenote", "anydesk", "fax"])]
+    # 4. Fallback a impresoras instaladas físicas de Windows (evitando PDF/AnyDesk/Virtual si hay una física)
+    physical = [
+        p for p in installed
+        if p != VIRTUAL_PRINTER_NAME and not any(v in p.lower() for v in ["pdf", "xps", "onenote", "anydesk", "fax"])
+    ]
     if physical:
         return physical[0]
-    return installed[0]
+    return VIRTUAL_PRINTER_NAME
 
 def _send_raw_to_windows(printer_name: str, raw_data: bytes):
+    # Siempre generar imagen PNG en la Impresora Virtual para vista previa exacta
+    try:
+        render_escpos_to_png(raw_data, printer_name=printer_name, job_title=f"Ticket ({printer_name})")
+    except Exception as ve:
+        print(f"Virtual printer render error (non-fatal): {ve}")
+
+    if printer_name in (VIRTUAL_PRINTER_NAME, WINDOWS_VIRTUAL_PRINTER_NAME):
+        return
+
     hPrinter = win32print.OpenPrinter(printer_name)
     try:
         hJob = win32print.StartDocPrinter(hPrinter, 1, ("Comanda Aldelo", None, "RAW"))
@@ -181,6 +195,10 @@ def _send_raw_to_windows(printer_name: str, raw_data: bytes):
         win32print.ClosePrinter(hPrinter)
 
 def _send_raw_to_network(ip: str, port: int, raw_data: bytes):
+    try:
+        render_escpos_to_png(raw_data, printer_name=f"RED {ip}:{port}", job_title=f"Ticket RED {ip}:{port}")
+    except Exception as ve:
+        print(f"Virtual printer render error (non-fatal): {ve}")
     s = socket.socket(socket.AF_INET, socket.SOCK_STREAM)
     s.settimeout(4.0)
     s.connect((ip, port))
@@ -212,122 +230,188 @@ def build_esc_pos_ticket(
     items: List[Dict[str, Any]],
     station_id: Optional[int] = None,
     order_type: str = "Mesas",
-    is_reorder: bool = False
+    is_reorder: bool = False,
+    account_number: Optional[int] = None
 ) -> bytes:
-    """Genera la comanda de cocina/bar exactamente en el formato oficial de Aldelo POS."""
+    """Genera la comanda de cocina/bar 100% idéntica al formato oficial de Aldelo POS."""
     if station_id is None:
         station_id = get_station_id()
 
     ESC = b'\x1b'
     GS = b'\x1d'
-    
+
     INIT = ESC + b'@'
     SELECT_CP850 = ESC + b't\x02'
     ALIGN_CENTER = ESC + b'a\x01'
     ALIGN_LEFT = ESC + b'a\x00'
-    BOLD_ON = ESC + b'E\x01'
-    BOLD_OFF = ESC + b'E\x00'
     NORMAL_SIZE = ESC + b'!\x00' + GS + b'!\x00'
     DOUBLE_HEIGHT = ESC + b'!\x10' + GS + b'!\x01'
-    DOUBLE_SIZE = ESC + b'!\x30' + GS + b'!\x11'
     PAPER_CUT = GS + b'V\x00'
     WIDTH = 40
-    
+
+    # Normalizar título de barra igual que Aldelo original ("BARRA")
+    raw_title = (title or "COCINA").strip().upper()
+    if raw_title == "BAR":
+        raw_title = "BARRA"
+
     buf = bytearray()
     buf.extend(INIT)
     buf.extend(SELECT_CP850)
-    
-    # 1. Cabecera (Título de cocina oficial de Aldelo)
+
+    # 1. Cabecera centrada: *** BARRA *** / *** COCINA ***
     buf.extend(ALIGN_CENTER)
-    buf.extend(BOLD_ON + DOUBLE_SIZE)
-    display_title = f"** {title.upper()} **" if title else "** COCINA **"
-    buf.extend(_enc(f"{display_title}\n"))
-    buf.extend(NORMAL_SIZE + BOLD_OFF)
-    buf.extend(_enc("=" * WIDTH + "\n"))
-    
-    # 2. Datos de orden
+    buf.extend(NORMAL_SIZE)
+    buf.extend(_enc(f"*** {raw_title} ***\n"))
     buf.extend(ALIGN_LEFT)
-    buf.extend(BOLD_ON + DOUBLE_HEIGHT)
-    buf.extend(_enc(f"ORDEN #: {order_id}\n"))
-    buf.extend(NORMAL_SIZE + BOLD_OFF)
+    buf.extend(_enc("=" * WIDTH + "\n"))
 
-    # Mesa y comensales
-    table_str = f"MESA: {table_num}"
-    pax_str = f"PERSONAS: {guests}"
-    buf.extend(BOLD_ON)
-    buf.extend(_enc(_two_col(table_str, pax_str, WIDTH)))
-    buf.extend(BOLD_OFF)
+    # 2. Mesero(a) y Estación
+    waiter_clean = (waiter_name or "MESERO").strip()
+    buf.extend(_enc(_two_col(f"Mesero(a): {waiter_clean}", f"Estación {station_id}", WIDTH)))
 
-    # Mesero y Estación
-    waiter_str = f"MESERO: {waiter_name}"
-    st_str = f"ESTACION: {station_id}"
-    buf.extend(_enc(_two_col(waiter_str, st_str, WIDTH)))
-
-    # Fecha y Hora
-    now = datetime.now()
-    date_str = now.strftime("%d/%m/%Y")
-    time_str = now.strftime("%I:%M %p")
-    buf.extend(_enc(_two_col(f"FECHA: {date_str}", f"HORA: {time_str}", WIDTH)))
-
-    # Indicador de re-orden o tipo
+    # 3. Tipo de orden centrado en doble altura (ej. Mesas)
+    buf.extend(ALIGN_CENTER)
+    buf.extend(DOUBLE_HEIGHT)
+    otype_display = str(order_type or "Mesas").strip()
     if is_reorder:
-        buf.extend(BOLD_ON)
-        buf.extend(_enc(_two_col("TIPO: ADICIONAL / RE-ORDEN", "", WIDTH)))
-        buf.extend(BOLD_OFF)
-    elif order_type:
-        buf.extend(_enc(_two_col(f"TIPO: {str(order_type).upper()}", "", WIDTH)))
+        otype_display = f"{otype_display} (ADICIONAL)"
+    buf.extend(_enc(f"{otype_display}\n"))
+    buf.extend(NORMAL_SIZE)
 
+    # 4. Fecha (d/m/yyyy) y Hora 24h (HH:MM:SS)
+    now = datetime.now()
+    date_str = f"{now.day}/{now.month}/{now.year}"
+    time_str = now.strftime("%H:%M:%S")
+    buf.extend(ALIGN_LEFT)
+    buf.extend(_enc(_two_col(date_str, time_str, WIDTH)))
+    buf.extend(_enc("=" * WIDTH + "\n"))
+
+    # 5. Mesa en doble altura
+    if table_num:
+        buf.extend(DOUBLE_HEIGHT)
+        buf.extend(_enc(f"Mesa: {table_num}\n"))
+        buf.extend(NORMAL_SIZE)
     buf.extend(_enc("-" * WIDTH + "\n"))
 
-    # 3. Encabezado de platos
-    buf.extend(BOLD_ON)
-    buf.extend(_enc("CANT  DESCRIPCION\n"))
-    buf.extend(BOLD_OFF)
-    buf.extend(_enc("-" * WIDTH + "\n"))
-    
-    # 4. Lista de platos y modificadores
-    total_qty = 0
+    # 6. Platos y modificadores en doble altura (sin asteriscos)
     for it in items:
         if it.get("cancelled"):
             continue
         qty = int(it.get('quantity', 1))
-        total_qty += qty
-        name = it.get('chit_name') or it.get('name') or ''
-        name = name.strip()
+        name = (it.get('chit_name') or it.get('name') or '').strip()
 
-        # Plato en letra grande/negrita para cocineros
-        buf.extend(BOLD_ON + DOUBLE_HEIGHT)
-        buf.extend(_enc(f" {qty:>2}   {name}\n"))
-        buf.extend(NORMAL_SIZE + BOLD_OFF)
-        
-        # Modificadores indentados al estilo Aldelo
+        buf.extend(DOUBLE_HEIGHT)
+        buf.extend(_enc(f"{qty}   {name}\n"))
+
         mods = it.get('modifiers', [])
         for m in mods:
-            m_name = m.get('chit_name') or m.get('name') or ''
+            m_name = (m.get('chit_name') or m.get('name') or '').strip()
             if m_name:
-                buf.extend(_enc(f"        * {m_name.strip()}\n"))
+                buf.extend(_enc(f"      {m_name}\n"))
 
         inst = it.get("instruction") or it.get("comment") or it.get("note")
         if inst:
-            buf.extend(_enc(f"        >> {str(inst).strip()}\n"))
-            
-    buf.extend(_enc("-" * WIDTH + "\n"))
-    buf.extend(BOLD_ON)
-    buf.extend(_enc(_two_col(f"TOTAL PRODUCTOS: {total_qty}", "", WIDTH)))
-    buf.extend(BOLD_OFF)
-    buf.extend(_enc("=" * WIDTH + "\n"))
+            buf.extend(_enc(f"      {str(inst).strip()}\n"))
+        buf.extend(NORMAL_SIZE)
 
-    # Recordatorio inferior de mesa para cocina
+    # 7. Pie de comanda idéntico a Aldelo original
+    buf.extend(b"\n")
+    buf.extend(ALIGN_LEFT)
+    buf.extend(_enc("*" * WIDTH + "\n"))
     buf.extend(ALIGN_CENTER)
-    buf.extend(BOLD_ON + DOUBLE_SIZE)
-    buf.extend(_enc(f"MESA: {table_num}\n"))
-    buf.extend(NORMAL_SIZE + BOLD_OFF)
-    buf.extend(_enc("=" * WIDTH + "\n"))
+    if account_number is not None:
+        buf.extend(DOUBLE_HEIGHT)
+        buf.extend(_enc(f"# de cuenta:  {account_number}\n"))
+        buf.extend(NORMAL_SIZE)
+    buf.extend(_enc(f"# de Orden: {order_id}\n"))
+    buf.extend(ALIGN_LEFT)
+    buf.extend(_enc("*" * WIDTH + "\n"))
 
     buf.extend(b"\n\n\n\n")
     buf.extend(PAPER_CUT)
-    
+
     return bytes(buf)
+
+def _get_items_print_routing(items: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
+    """
+    Routes each order item to its exact Aldelo printer destinations ('kitchen_1'..'kitchen_6', 'bar')
+    using MenuItems.PrintToKitchen1..6, PrintToBar, MenuItemNotification, and Bar flags.
+    """
+    item_ids = []
+    for it in items:
+        iid = it.get("item_id") or it.get("id")
+        if iid:
+            try:
+                item_ids.append(int(iid))
+            except Exception:
+                pass
+
+    routing_map: Dict[int, List[str]] = {}
+    if item_ids:
+        try:
+            pythoncom.CoInitialize()
+            conn = get_connection()
+            rs = win32com.client.Dispatch("ADODB.Recordset")
+            id_csv = ",".join(str(i) for i in set(item_ids))
+            rs.Open(
+                f"SELECT MenuItemID, MenuItemNotification, Bar, "
+                f"PrintToKitchen1, PrintToKitchen2, PrintToKitchen3, "
+                f"PrintToKitchen4, PrintToKitchen5, PrintToKitchen6, PrintToBar "
+                f"FROM MenuItems WHERE MenuItemID IN ({id_csv})",
+                conn
+            )
+            while not rs.EOF:
+                mid = int(rs.Fields("MenuItemID").Value)
+                dests: List[str] = []
+                for k in range(1, 7):
+                    try:
+                        if bool(rs.Fields(f"PrintToKitchen{k}").Value):
+                            dests.append(f"kitchen_{k}")
+                    except Exception:
+                        pass
+                try:
+                    if bool(rs.Fields("PrintToBar").Value):
+                        dests.append("bar")
+                except Exception:
+                    pass
+
+                # If explicit PrintToKitchen/Bar booleans are all False, use Aldelo's MenuItemNotification code
+                if not dests:
+                    notif = str(rs.Fields("MenuItemNotification").Value or "").strip()
+                    is_bar = bool(rs.Fields("Bar").Value)
+                    if notif == "1":
+                        dests = ["kitchen_1"]
+                    elif notif == "2":
+                        dests = ["kitchen_2"]
+                    elif notif == "3":
+                        dests = ["kitchen_1", "kitchen_2"]
+                    elif notif == "4":
+                        dests = ["kitchen_1", "bar"]
+                    elif notif == "5":
+                        dests = ["bar"]
+                    elif notif == "6":
+                        dests = ["kitchen_2", "bar"]
+                    elif notif == "7":
+                        dests = ["kitchen_1", "kitchen_2", "bar"]
+                    elif notif == "0":
+                        dests = []  # Do not print
+                    else:
+                        dests = ["bar"] if is_bar else ["kitchen_1"]
+
+                routing_map[mid] = dests
+                rs.MoveNext()
+            rs.Close()
+            conn.Close()
+        except Exception as e:
+            print(f"[_get_items_print_routing] Error reading MenuItems routing: {e}")
+
+    buckets: Dict[str, List[Dict[str, Any]]] = {}
+    for it in items:
+        iid = it.get("item_id") or it.get("id")
+        dests = routing_map.get(int(iid), ["kitchen_1"]) if iid else ["kitchen_1"]
+        for d in dests:
+            buckets.setdefault(d, []).append(it)
+    return buckets
 
 def print_ticket(
     target: str,
@@ -337,7 +421,8 @@ def print_ticket(
     order_id: int,
     items: List[Dict[str, Any]],
     is_reorder: bool = False,
-    order_type: str = "Mesas"
+    order_type: str = "Mesas",
+    account_number: Optional[int] = None
 ) -> bool:
     local_st = get_station_id()
     aldelo_st = get_aldelo_station_printers(local_st)
@@ -345,21 +430,32 @@ def print_ticket(
     printed = False
 
     if target == "kitchen":
-        kitchen_list = aldelo_st.get("kitchen", [])
-        valid_printers = []
-        for kp in kitchen_list:
-            p_name = kp.get("name")
-            if p_name and p_name != "No Printer Attached" and p_name in installed:
-                title_clean = kp.get("title") or f"COCINA #{kp.get('id', 1)}"
-                valid_printers.append((p_name, title_clean))
+        # Enrutar cada plato exactamente según Aldelo (MenuItemNotification / PrintToKitchen1..6 / PrintToBar)
+        buckets = _get_items_print_routing(items)
+        kitchen_by_id = {int(kp.get("id", 0)): kp for kp in aldelo_st.get("kitchen", [])}
+        bar_cfg = aldelo_st.get("bar", {})
 
-        # Si ninguna impresora de cocina configurada está instalada, resolver fallback instalada
-        if not valid_printers:
-            fb = resolve_target_printer(local_st, role="kitchen")
-            if fb:
-                valid_printers.append((fb, "COCINA"))
+        for dest_key, dest_items in buckets.items():
+            if not dest_items:
+                continue
 
-        for p_name, title_clean in valid_printers:
+            if dest_key == "bar":
+                p_name = bar_cfg.get("name")
+                title_clean = bar_cfg.get("title") or "BARRA"
+                if not p_name or p_name == "No Printer Attached" or p_name not in installed:
+                    p_name = resolve_target_printer(local_st, role="bar")
+            else:
+                # kitchen_1 .. kitchen_6
+                k_id = int(dest_key.split("_")[1])
+                kp = kitchen_by_id.get(k_id, {})
+                p_name = kp.get("name")
+                title_clean = kp.get("title") or f"COCINA #{k_id}"
+                if not p_name or p_name == "No Printer Attached" or p_name not in installed:
+                    p_name = resolve_target_printer(local_st, role="kitchen")
+
+            if not p_name:
+                continue
+
             try:
                 raw_data = build_esc_pos_ticket(
                     title=title_clean,
@@ -367,13 +463,14 @@ def print_ticket(
                     waiter_name=waiter_name,
                     guests=guests,
                     order_id=order_id,
-                    items=items,
+                    items=dest_items,
                     station_id=local_st,
                     order_type=order_type,
-                    is_reorder=is_reorder
+                    is_reorder=is_reorder,
+                    account_number=account_number
                 )
                 _send_raw_to_windows(p_name, raw_data)
-                print(f"[print_ticket] Comanda de cocina impresa exitosamente en '{p_name}'")
+                print(f"[print_ticket] Comanda ({title_clean}) impresa exitosamente en '{p_name}' ({len(dest_items)} items)")
                 printed = True
             except Exception as e:
                 print(f"[print_ticket] Error imprimiendo comanda en {title_clean} ({p_name}): {e}")

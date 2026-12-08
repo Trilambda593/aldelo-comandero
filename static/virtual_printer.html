@@ -1,0 +1,289 @@
+<!DOCTYPE html>
+<html lang="es">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Impresora Virtual - Aldelo Comandero</title>
+  <style>
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      font-family: 'Segoe UI', Arial, sans-serif;
+      background: #0b1320;
+      color: #f1f5f9;
+      display: flex;
+      flex-direction: column;
+      height: 100vh;
+    }
+    header {
+      background: #111c2e;
+      border-bottom: 1px solid #1e293b;
+      padding: 12px 20px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      flex-wrap: wrap;
+      gap: 10px;
+    }
+    .title-group {
+      display: flex;
+      align-items: center;
+      gap: 12px;
+    }
+    .badge-live {
+      background: #14532d;
+      color: #86efac;
+      border: 1px solid #22c55e;
+      padding: 4px 10px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 700;
+    }
+    h1 {
+      margin: 0;
+      font-size: 19px;
+    }
+    .actions {
+      display: flex;
+      gap: 8px;
+      flex-wrap: wrap;
+    }
+    button, a.btn {
+      background: #1e293b;
+      color: #f8fafc;
+      border: 1px solid #334155;
+      padding: 8px 14px;
+      border-radius: 6px;
+      font-size: 13px;
+      font-weight: 600;
+      cursor: pointer;
+      text-decoration: none;
+      display: inline-flex;
+      align-items: center;
+      gap: 6px;
+    }
+    button:hover, a.btn:hover { background: #334155; }
+    .btn-primary { background: #0284c7; border-color: #38bdf8; }
+    .btn-primary:hover { background: #0369a1; }
+    .btn-danger { background: #7f1d1d; border-color: #ef4444; }
+    .btn-danger:hover { background: #991b1b; }
+    main {
+      flex: 1;
+      display: grid;
+      grid-template-columns: 1fr 340px;
+      min-height: 0;
+    }
+    @media (max-width: 900px) {
+      main { grid-template-columns: 1fr; }
+      .sidebar { max-height: 260px; border-left: none; border-top: 1px solid #1e293b; }
+    }
+    .stage {
+      padding: 24px;
+      overflow-y: auto;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      background: radial-gradient(circle at top, #17253b, #0b1320);
+    }
+    .ticket-meta {
+      margin-bottom: 14px;
+      text-align: center;
+      font-size: 13px;
+      color: #cbd5e1;
+      display: flex;
+      align-items: center;
+      gap: 12px;
+      flex-wrap: wrap;
+      justify-content: center;
+    }
+    .ticket-paper-wrap {
+      background: #ffffff;
+      border-radius: 4px;
+      box-shadow: 0 20px 50px rgba(0, 0, 0, 0.65);
+      padding: 6px;
+      max-width: 100%;
+    }
+    .ticket-paper-wrap img {
+      display: block;
+      max-width: 420px;
+      width: 100%;
+      height: auto;
+    }
+    .empty-state {
+      margin-top: 80px;
+      text-align: center;
+      color: #94a3b8;
+      max-width: 420px;
+      line-height: 1.6;
+    }
+    .sidebar {
+      background: #0f172a;
+      border-left: 1px solid #1e293b;
+      display: flex;
+      flex-direction: column;
+      min-height: 0;
+    }
+    .sidebar-header {
+      padding: 12px 16px;
+      border-bottom: 1px solid #1e293b;
+      font-weight: 700;
+      font-size: 14px;
+      display: flex;
+      justify-content: space-between;
+      align-items: center;
+    }
+    .history-list {
+      flex: 1;
+      overflow-y: auto;
+      padding: 10px;
+      display: flex;
+      flex-direction: column;
+      gap: 8px;
+    }
+    .history-item {
+      background: #1e293b;
+      border: 2px solid transparent;
+      border-radius: 8px;
+      padding: 10px 12px;
+      cursor: pointer;
+      display: flex;
+      flex-direction: column;
+      gap: 4px;
+    }
+    .history-item:hover { background: #26354d; }
+    .history-item.active { border-color: #38bdf8; background: #1e3a5f; }
+    .h-title { font-size: 13px; font-weight: 700; color: #ffffff; }
+    .h-sub { font-size: 11px; color: #94a3b8; }
+  </style>
+</head>
+<body>
+  <header>
+    <div class="title-group">
+      <h1>🖨️ Impresora Virtual Térmica (80mm)</h1>
+      <span class="badge-live" id="live-status">● Escuchando en vivo</span>
+    </div>
+    <div class="actions">
+      <button class="btn-primary" onclick="sendTestTicket()">🧪 Probar Comanda</button>
+      <a class="btn" id="btn-download" href="#" download style="display:none;">⬇️ Descargar PNG</a>
+      <button class="btn-danger" onclick="clearHistory()">🗑️ Limpiar</button>
+      <a class="btn" href="/">← Volver al Comandero</a>
+    </div>
+  </header>
+
+  <main>
+    <section class="stage" id="stage">
+      <div class="empty-state" id="empty-state">
+        <h2>Esperando comandas o precuentas...</h2>
+        <p>Envía una comanda (<b>Listo</b> / <b>Cadena</b>) o imprime una <b>Precuenta</b> desde el Comandero y aparecerá aquí automáticamente como imagen exacta de impresora térmica de 80mm.</p>
+      </div>
+      <div id="preview-container" style="display:none; width:100%; display:none; flex-direction:column; align-items:center;">
+        <div class="ticket-meta" id="ticket-meta"></div>
+        <div class="ticket-paper-wrap">
+          <img id="ticket-img" src="" alt="Vista previa del ticket térmico" />
+        </div>
+      </div>
+    </section>
+
+    <aside class="sidebar">
+      <div class="sidebar-header">
+        <span>Historial de Tickets</span>
+        <span id="history-count" style="color:#38bdf8;">0</span>
+      </div>
+      <div class="history-list" id="history-list"></div>
+    </aside>
+  </main>
+
+  <script>
+    let prints = [];
+    let selectedId = null;
+    let lastTopId = null;
+
+    async function fetchPrints() {
+      try {
+        const res = await fetch('/api/virtual-prints');
+        if (!res.ok) return;
+        const data = await res.json();
+        const list = data.prints || [];
+        const newTopId = list.length > 0 ? list[0].id : null;
+
+        prints = list;
+        if (newTopId && newTopId !== lastTopId) {
+          lastTopId = newTopId;
+          selectedId = newTopId;
+        } else if (selectedId && !prints.some(p => p.id === selectedId)) {
+          selectedId = newTopId;
+        } else if (!selectedId && newTopId) {
+          selectedId = newTopId;
+        }
+        render();
+      } catch (e) {}
+    }
+
+    function selectTicket(id) {
+      selectedId = id;
+      render();
+    }
+
+    function render() {
+      document.getElementById('history-count').textContent = String(prints.length);
+      const listEl = document.getElementById('history-list');
+      listEl.innerHTML = '';
+
+      prints.forEach(p => {
+        const div = document.createElement('div');
+        div.className = 'history-item' + (p.id === selectedId ? ' active' : '');
+        div.onclick = () => selectTicket(p.id);
+        div.innerHTML = `
+          <div class="h-title">${p.job_title || 'Ticket Aldelo'}</div>
+          <div class="h-sub">${p.printer_name || ''} • ${p.created_at || ''}</div>
+        `;
+        listEl.appendChild(div);
+      });
+
+      const current = prints.find(p => p.id === selectedId);
+      const emptyEl = document.getElementById('empty-state');
+      const prevEl = document.getElementById('preview-container');
+      const dlBtn = document.getElementById('btn-download');
+
+      if (!current) {
+        emptyEl.style.display = 'block';
+        prevEl.style.display = 'none';
+        dlBtn.style.display = 'none';
+        return;
+      }
+
+      emptyEl.style.display = 'none';
+      prevEl.style.display = 'flex';
+      dlBtn.style.display = 'inline-flex';
+      dlBtn.href = current.image_url;
+      dlBtn.download = current.filename;
+
+      document.getElementById('ticket-meta').innerHTML = `
+        <span><b>Destino:</b> ${current.printer_name}</span>
+        <span>•</span>
+        <span><b>Fecha:</b> ${current.created_at}</span>
+      `;
+      const img = document.getElementById('ticket-img');
+      if (img.getAttribute('data-id') !== current.id) {
+        img.src = current.image_url;
+        img.setAttribute('data-id', current.id);
+      }
+    }
+
+    async function sendTestTicket() {
+      await fetch('/api/virtual-prints/test', { method: 'POST' });
+      await fetchPrints();
+    }
+
+    async function clearHistory() {
+      await fetch('/api/virtual-prints', { method: 'DELETE' });
+      lastTopId = null;
+      selectedId = null;
+      await fetchPrints();
+    }
+
+    fetchPrints();
+    setInterval(fetchPrints, 1500);
+  </script>
+</body>
+</html>

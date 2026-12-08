@@ -3969,6 +3969,144 @@ body {
   justify-content: center;
 }
 
+/* =======================================================
+   CONSTRUCTOR DE MODIFICADORES (MODBUILDER ALDELO POS)
+   ======================================================= */
+.aldelo-modbuilder-overlay {
+  z-index: 1140;
+}
+
+.modbuilder-body {
+  flex: 1;
+  display: flex;
+  gap: 10px;
+  min-height: 0;
+  overflow: hidden;
+}
+
+.modbuilder-tabs-col {
+  width: 150px;
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  flex-shrink: 0;
+  overflow-y: auto;
+}
+
+.modbuilder-tab-btn {
+  position: relative;
+  min-height: 66px;
+  background: #ffffff;
+  border: 2px solid #bdbdbd;
+  border-radius: 6px;
+  color: #000000;
+  font-size: 14px;
+  font-weight: 800;
+  cursor: pointer;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px 8px;
+  line-height: 1.15;
+}
+
+.modbuilder-tab-btn.active {
+  background: linear-gradient(180deg, #1b9600 0%, #0f6b00 100%);
+  border-color: #4caf50;
+  color: #ffffff;
+}
+
+.modbuilder-req-badge {
+  position: absolute;
+  top: 3px;
+  right: 3px;
+  min-width: 18px;
+  height: 18px;
+  background: #e53935;
+  color: #ffffff;
+  font-size: 11px;
+  font-weight: 900;
+  border-radius: 3px;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 0 4px;
+}
+
+.modbuilder-req-badge.done {
+  background: #00c853;
+}
+
+.modbuilder-center-grid {
+  flex: 1;
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(126px, 1fr));
+  grid-auto-rows: 74px;
+  gap: 8px;
+  padding: 12px 16px;
+  align-content: start;
+  overflow-y: auto;
+}
+
+.modbuilder-opt-btn {
+  background: linear-gradient(180deg, #1686ff 0%, #006ce6 100%);
+  border: 2px solid #2b94ff;
+  border-radius: 7px;
+  color: #ffffff;
+  font-size: 14px;
+  font-weight: 700;
+  cursor: pointer;
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  padding: 6px;
+  line-height: 1.2;
+  word-break: break-word;
+}
+
+.modbuilder-opt-btn:active {
+  transform: scale(0.95);
+}
+
+.modbuilder-opt-btn.picked {
+  box-shadow: 0 0 0 3px #69f0ae;
+}
+
+.modbuilder-right-col {
+  width: 280px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.modbuilder-selected-list {
+  flex: 1;
+  background: #ffffff;
+  color: #000000;
+  border: 1px solid #444;
+  overflow-y: auto;
+}
+
+.modbuilder-sel-row {
+  padding: 8px 10px;
+  border-bottom: 1px solid #d5d5d5;
+  font-size: 14px;
+  font-weight: 700;
+  display: flex;
+  justify-content: space-between;
+  gap: 6px;
+  cursor: pointer;
+}
+
+.modbuilder-sel-row.selected {
+  background: #1e88e5;
+  color: #ffffff;
+}
+
 .aldelo-loss-center {
   display: flex;
   flex-direction: column;

@@ -152,6 +152,9 @@ const app = {
         const lblTax = document.getElementById('lbl-tax-rate');
         if (lblTax) lblTax.textContent = `Impuesto (${this.taxRate}%):`;
       }
+      if (typeof data.track_guest_number === 'boolean') {
+        this.trackGuestNumber = data.track_guest_number;
+      }
       if (data.ui_buttons) {
         this.uiButtons = { ...this.uiButtons, ...data.ui_buttons };
       }
@@ -318,7 +321,6 @@ const app = {
     if (this.enteredPin.length < 8) {
       this.enteredPin += digit;
       this.updatePinDisplay();
-      this.tryAutoAuth();
     }
   },
 
@@ -825,10 +827,10 @@ const app = {
         const titles = {
           'all': 'Ordenes abiertas',
           '1': 'Mesas abiertas',
-          '2': 'Bar - Ordenes abiertas',
-          '3': 'Para Llevar - Ordenes abiertas',
-          '4': 'Drive-In - Ordenes abiertas',
-          '5': 'Domicilio - Ordenes abiertas'
+          '2': 'Para Llevar - Ordenes abiertas',
+          '3': 'Drive-In - Ordenes abiertas',
+          '4': 'Domicilio - Ordenes abiertas',
+          '5': 'Bar - Ordenes abiertas'
         };
         banner.textContent = titles[this.recallFilter] || 'Ordenes abiertas';
       }
@@ -1151,10 +1153,16 @@ const app = {
     });
   },
 
+  trackGuestNumber: true,
+
   onSelectTable(table) {
     this.selectedTable = table;
     if (table.is_occupied) {
       this.openTableChecks(table.id);
+    } else if (!this.trackGuestNumber) {
+      this.isEditingExistingOrderGuests = false;
+      this.guestCount = 1;
+      this.openOrderScreen();
     } else {
       this.isEditingExistingOrderGuests = false;
       this.guestCount = 4;
@@ -1658,6 +1666,10 @@ const app = {
         const res = await fetch(`/api/menu/items/${item.id}/modifiers`);
         const steps = await res.json();
         if (steps && steps.length > 0) {
+          if (steps[0].is_mod_builder) {
+            this.openModBuilder(item, steps);
+            return;
+          }
           this.pendingItem = { ...item, modifiers: [] };
           this.modifierSteps = steps;
           this.currentModStepIndex = 0;
@@ -1670,6 +1682,219 @@ const app = {
     }
 
     this.pushOrderItem(item, []);
+  },
+
+  // --- CONSTRUCTOR DE MODIFICADORES (MODBUILDER - ALDELO POS) ---
+  modBuilderItem: null,
+  modBuilderSteps: [],
+  modBuilderActiveTabIdx: 0,
+  modBuilderSelectedMods: [], // { id, name, cost, tabIdx }
+  modBuilderSelectedRowIdx: -1,
+
+  openModBuilder(item, steps) {
+    this.modBuilderItem = item;
+    this.modBuilderSteps = steps;
+    this.modBuilderActiveTabIdx = 0;
+    this.modBuilderSelectedMods = [];
+    this.modBuilderSelectedRowIdx = -1;
+
+    // Pre-cargar opciones marcadas por defecto en Aldelo
+    steps.forEach((st, tIdx) => {
+      (st.options || []).forEach(opt => {
+        if (opt.default) {
+          this.modBuilderSelectedMods.push({
+            id: opt.id,
+            name: opt.name,
+            cost: Number(opt.cost || 0),
+            tabIdx: tIdx
+          });
+        }
+      });
+    });
+
+    const hdr = document.getElementById('modbuilder-item-header');
+    if (hdr) hdr.textContent = (item.name || "PRODUCTO").toUpperCase();
+
+    this.renderModBuilder();
+    document.getElementById('modal-mod-builder').classList.add('active');
+  },
+
+  cancelModBuilder() {
+    document.getElementById('modal-mod-builder').classList.remove('active');
+    this.modBuilderItem = null;
+    this.modBuilderSteps = [];
+    this.modBuilderSelectedMods = [];
+    this.modBuilderSelectedRowIdx = -1;
+  },
+
+  renderModBuilder() {
+    // 1. Pestañas izquierda
+    const tabsCol = document.getElementById('modbuilder-tabs-col');
+    if (tabsCol) {
+      tabsCol.innerHTML = "";
+      this.modBuilderSteps.forEach((st, idx) => {
+        const countInTab = this.modBuilderSelectedMods.filter(m => m.tabIdx === idx).length;
+        const minReq = Number(st.min_select || 0);
+        const remaining = Math.max(0, minReq - countInTab);
+
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = `modbuilder-tab-btn ${idx === this.modBuilderActiveTabIdx ? 'active' : ''}`;
+        let badgeHtml = '';
+        if (minReq > 0 && remaining > 0) {
+          badgeHtml = `<span class="modbuilder-req-badge">${remaining}</span>`;
+        }
+        btn.innerHTML = `<span>${st.title}</span>${badgeHtml}`;
+        btn.onclick = () => {
+          this.modBuilderActiveTabIdx = idx;
+          this.renderModBuilder();
+        };
+        tabsCol.appendChild(btn);
+      });
+    }
+
+    // 2. Opciones azules centro
+    const grid = document.getElementById('modbuilder-options-grid');
+    if (grid) {
+      grid.innerHTML = "";
+      const activeStep = this.modBuilderSteps[this.modBuilderActiveTabIdx];
+      if (activeStep) {
+        (activeStep.options || []).forEach(opt => {
+          const isPicked = this.modBuilderSelectedMods.some(
+            m => m.tabIdx === this.modBuilderActiveTabIdx && m.id === opt.id
+          );
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = `modbuilder-opt-btn ${isPicked ? 'picked' : ''}`;
+          const costHtml = (opt.cost && opt.cost > 0)
+            ? `<span class="modsel-mod-price">+$${Number(opt.cost).toFixed(2)}</span>`
+            : '';
+          btn.innerHTML = `<span>${opt.name}</span>${costHtml}`;
+          btn.onclick = () => this.modBuilderPickOption(opt);
+          grid.appendChild(btn);
+        });
+      }
+    }
+
+    // 3. Lista blanca derecha
+    const list = document.getElementById('modbuilder-selected-list');
+    if (list) {
+      list.innerHTML = "";
+      this.modBuilderSelectedMods.forEach((m, idx) => {
+        const row = document.createElement('div');
+        row.className = `modbuilder-sel-row ${idx === this.modBuilderSelectedRowIdx ? 'selected' : ''}`;
+        const priceStr = (m.cost && m.cost > 0) ? `$${Number(m.cost).toFixed(2)}` : '';
+        row.innerHTML = `<span>${m.name}</span><span>${priceStr}</span>`;
+        row.onclick = () => {
+          this.modBuilderSelectedRowIdx = (this.modBuilderSelectedRowIdx === idx) ? -1 : idx;
+          this.renderModBuilder();
+        };
+        list.appendChild(row);
+      });
+    }
+
+    // Mostrar/ocultar botón 'Anular todos' igual que Aldelo POS
+    const clrBtn = document.getElementById('modbuilder-btn-clearall');
+    if (clrBtn) {
+      clrBtn.style.visibility = (this.modBuilderSelectedMods.length > 0) ? 'visible' : 'hidden';
+    }
+  },
+
+  modBuilderClearAll() {
+    this.modBuilderSelectedMods = [];
+    this.modBuilderSelectedRowIdx = -1;
+    this.modBuilderActiveTabIdx = 0;
+    this.renderModBuilder();
+  },
+
+  modBuilderPickOption(opt) {
+    const tIdx = this.modBuilderActiveTabIdx;
+    const step = this.modBuilderSteps[tIdx];
+    const maxSel = Number(step ? step.max_select : 0);
+
+    // En Aldelo POS, si el grupo tiene un máximo (TypeXMaxSelect > 0) y ya se alcanzó, mostrar alerta exacta
+    if (maxSel > 0) {
+      const currentCount = this.modBuilderSelectedMods.filter(m => m.tabIdx === tIdx).length;
+      if (currentCount >= maxSel) {
+        this.showAldeloAlert(
+          'Constructor de<br>modificadores',
+          '<p>Base maxima de selecciones de modificadores a sido alcanzada</p>'
+        );
+        return;
+      }
+    }
+
+    this.modBuilderSelectedMods.push({
+      id: opt.id,
+      name: opt.name,
+      cost: Number(opt.cost || 0),
+      tabIdx: tIdx
+    });
+    this.modBuilderSelectedRowIdx = this.modBuilderSelectedMods.length - 1;
+
+    // Al completar el máximo de la pestaña actual (ej. 1 en TIPO CAFE), cambiar automáticamente a la siguiente pestaña (ej. PARA LLEVAR)
+    const countNow = this.modBuilderSelectedMods.filter(m => m.tabIdx === tIdx).length;
+    if (maxSel > 0 && countNow >= maxSel && tIdx + 1 < this.modBuilderSteps.length) {
+      this.modBuilderActiveTabIdx = tIdx + 1;
+    }
+
+    this.renderModBuilder();
+  },
+
+  modBuilderScrollSelected(delta) {
+    if (this.modBuilderSelectedMods.length === 0) return;
+    const cur = this.modBuilderSelectedRowIdx < 0 ? 0 : this.modBuilderSelectedRowIdx;
+    this.modBuilderSelectedRowIdx = Math.max(0, Math.min(this.modBuilderSelectedMods.length - 1, cur + delta));
+    this.renderModBuilder();
+  },
+
+  modBuilderRemoveSelected() {
+    if (this.modBuilderSelectedRowIdx < 0 || !this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx]) {
+      this.showToast("Seleccione un modificador de la lista para quitar", true);
+      return;
+    }
+    this.modBuilderSelectedMods.splice(this.modBuilderSelectedRowIdx, 1);
+    this.modBuilderSelectedRowIdx = Math.min(this.modBuilderSelectedRowIdx, this.modBuilderSelectedMods.length - 1);
+    this.renderModBuilder();
+  },
+
+  modBuilderChangePrice() {
+    if (this.modBuilderSelectedRowIdx < 0 || !this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx]) {
+      this.showToast("Seleccione un modificador de la lista para cambiar el precio", true);
+      return;
+    }
+    this.openNumericAmountModal(
+      'modbuilder_price',
+      'Ingrese el precio<br>del modificador<br>(platillo actual<br>solamente)'
+    );
+  },
+
+  confirmModBuilder() {
+    // Validar selecciones mínimas obligatorias
+    for (let i = 0; i < this.modBuilderSteps.length; i++) {
+      const st = this.modBuilderSteps[i];
+      const minReq = Number(st.min_select || 0);
+      if (minReq > 0) {
+        const cnt = this.modBuilderSelectedMods.filter(m => m.tabIdx === i).length;
+        if (cnt < minReq) {
+          this.modBuilderActiveTabIdx = i;
+          this.renderModBuilder();
+          this.showToast(`Seleccione al menos ${minReq} opción en ${st.title}`, true);
+          return;
+        }
+      }
+    }
+
+    const item = this.modBuilderItem;
+    const mods = this.modBuilderSelectedMods.map(m => ({
+      id: m.id,
+      name: m.name,
+      cost: Number(m.cost || 0)
+    }));
+    this.cancelModBuilder();
+    if (item) {
+      this.pushOrderItem(item, mods);
+    }
   },
 
   openChoiceStep() {
@@ -2036,8 +2261,19 @@ const app = {
     });
   },
 
-  showModLockedModal() {
+  showAldeloAlert(badgeHtml, bodyHtml) {
+    const badge = document.getElementById('modlocked-badge');
+    const body = document.getElementById('modlocked-body');
+    if (badge) badge.innerHTML = badgeHtml;
+    if (body) body.innerHTML = bodyHtml;
     document.getElementById('modal-mod-locked').classList.add('active');
+  },
+
+  showModLockedModal() {
+    this.showAldeloAlert(
+      'Los modificadores<br>del platillo/bebida<br>no pueden ser<br>cambiados',
+      '<p>Los modificadores del platillo/bebida ya enviados no pueden ser cambiados.</p><p>Cancele el platillo/bebida y vuelvalo a ordenar con las modificaciones nuevas.</p>'
+    );
   },
 
   closeModLockedModal() {
@@ -2167,21 +2403,10 @@ const app = {
       this.showToast("Seleccione primero un modificador aplicado en la lista inferior", true);
       return;
     }
-    const mod = item.modifiers[this.modSelAppliedIndex];
-    this.keyboardModalMode = 'modifier_price';
-    const badge = document.getElementById('aldelo-reason-badge');
-    if (badge) badge.innerHTML = 'Cambiar precio<br>del modificador';
-    const closeBtn = document.getElementById('aldelo-kbd-close-btn');
-    if (closeBtn) closeBtn.style.display = 'flex';
-    const inp = document.getElementById('cancel-reason-input');
-    if (inp) {
-      inp.value = Number(mod.cost || 0).toFixed(2);
-      inp.placeholder = "Ingrese el nuevo precio (ej: 1.50)";
-    }
-    this.reasonCapsLock = true;
-    this.updateReasonKeyboardCapsUI();
-    document.getElementById('modal-cancel-reason').classList.add('active');
-    if (inp) setTimeout(() => { inp.focus(); inp.select(); }, 60);
+    this.openNumericAmountModal(
+      'modsel_price',
+      'Ingrese el precio<br>del modificador<br>(platillo actual<br>solamente)'
+    );
   },
 
   modSelManualEntry() {
@@ -2394,11 +2619,20 @@ const app = {
     this.showToast(`Descuento aplicado a la orden: ${disc.name}`);
   },
 
-  openDiscountCashModal() {
-    document.getElementById('modal-discount-type').classList.remove('active');
+  numericAmountMode: 'cash_discount',
+
+  openNumericAmountModal(mode, badgeHtml) {
+    this.numericAmountMode = mode;
+    const badge = document.getElementById('discount-cash-badge');
+    if (badge) badge.innerHTML = badgeHtml;
     this.discountCashDigits = "";
     this.updateDiscountCashDisplay();
     document.getElementById('modal-discount-cash').classList.add('active');
+  },
+
+  openDiscountCashModal() {
+    document.getElementById('modal-discount-type').classList.remove('active');
+    this.openNumericAmountModal('cash_discount', 'Ingrese la cantidad<br>del descuento');
   },
 
   closeDiscountCashModal() {
@@ -2432,6 +2666,28 @@ const app = {
     const cents = parseInt(this.discountCashDigits, 10) || 0;
     const amount = Number((cents / 100.0).toFixed(2));
     this.closeDiscountCashModal();
+
+    if (this.numericAmountMode === 'modbuilder_price') {
+      if (this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx]) {
+        this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx].cost = amount;
+        this.renderModBuilder();
+        this.showToast(`Precio del modificador: $${amount.toFixed(2)}`);
+      }
+      return;
+    }
+
+    if (this.numericAmountMode === 'modsel_price') {
+      const item = this.orderItems[this.modSelItemIndex];
+      if (item && item.modifiers && item.modifiers[this.modSelAppliedIndex]) {
+        item.modifiers[this.modSelAppliedIndex].cost = amount;
+        this.modSelRenderOrderedItems();
+        this.modSelRenderAppliedMods();
+        this.updateTicket();
+        this.showToast(`Precio del modificador: $${amount.toFixed(2)}`);
+      }
+      return;
+    }
+
     if (amount <= 0) {
       this.cashDiscountAmount = 0;
       this.updateTicket();
@@ -3097,6 +3353,21 @@ const app = {
         this.modSelRenderOrderedItems();
         this.modSelRenderAppliedMods();
         this.updateTicket();
+      }
+      return;
+    }
+
+    if (this.keyboardModalMode === 'modbuilder_price') {
+      document.getElementById('modal-cancel-reason').classList.remove('active');
+      const parsed = parseFloat(txt.replace(',', '.'));
+      if (isNaN(parsed) || parsed < 0) {
+        this.showToast("Precio inválido", true);
+        return;
+      }
+      if (this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx]) {
+        this.modBuilderSelectedMods[this.modBuilderSelectedRowIdx].cost = Number(parsed.toFixed(2));
+        this.renderModBuilder();
+        this.showToast(`Precio actualizado a $${parsed.toFixed(2)}`);
       }
       return;
     }
