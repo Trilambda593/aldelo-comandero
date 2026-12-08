@@ -32,6 +32,8 @@ public class MainActivity extends AppCompatActivity {
 
     private WebView webView;
     private SharedPreferences prefs;
+    private TextView cfgBtn;
+    private boolean hasLoadError = false;
 
     @SuppressLint("SetJavaScriptEnabled")
     @Override
@@ -66,8 +68,17 @@ public class MainActivity extends AppCompatActivity {
         webView.setWebChromeClient(new WebChromeClient());
         webView.setWebViewClient(new WebViewClient() {
             @Override
+            public void onPageFinished(WebView view, String url) {
+                super.onPageFinished(view, url);
+                if (!hasLoadError && url != null && (url.startsWith("http://") || url.startsWith("https://"))) {
+                    if (cfgBtn != null) cfgBtn.setVisibility(View.GONE);
+                }
+            }
+
+            @Override
             public void onReceivedError(WebView view, WebResourceRequest request, WebResourceError error) {
                 if (request.isForMainFrame()) {
+                    hasLoadError = true;
                     showOfflinePage();
                 }
             }
@@ -75,6 +86,7 @@ public class MainActivity extends AppCompatActivity {
             @Override
             @SuppressWarnings("deprecation")
             public void onReceivedError(WebView view, int errorCode, String description, String failingUrl) {
+                hasLoadError = true;
                 showOfflinePage();
             }
         });
@@ -84,17 +96,18 @@ public class MainActivity extends AppCompatActivity {
                 FrameLayout.LayoutParams.MATCH_PARENT
         ));
 
-        // Botón flotante discreto en esquina inferior izquierda para cambiar IP del servidor
-        TextView cfgBtn = new TextView(this);
+        // Botón flotante discreto (solo visible cuando no hay conexión con el servidor)
+        cfgBtn = new TextView(this);
         cfgBtn.setText("⚙");
         cfgBtn.setTextSize(16);
         cfgBtn.setTextColor(Color.argb(180, 255, 255, 255));
         cfgBtn.setGravity(Gravity.CENTER);
         GradientDrawable bg = new GradientDrawable();
-        bg.setColor(Color.argb(110, 15, 23, 42));
+        bg.setColor(Color.argb(140, 15, 23, 42));
         bg.setCornerRadius(24f);
-        bg.setStroke(1, Color.argb(120, 148, 163, 184));
+        bg.setStroke(1, Color.argb(140, 148, 163, 184));
         cfgBtn.setBackground(bg);
+        cfgBtn.setVisibility(View.GONE);
 
         int sizePx = (int) (36 * getResources().getDisplayMetrics().density);
         int marginPx = (int) (8 * getResources().getDisplayMetrics().density);
@@ -108,6 +121,7 @@ public class MainActivity extends AppCompatActivity {
 
         String savedUrl = prefs.getString(KEY_SERVER_URL, "");
         if (savedUrl == null || savedUrl.trim().isEmpty()) {
+            cfgBtn.setVisibility(View.VISIBLE);
             showServerConfigDialog(true);
         } else {
             loadServerUrl(savedUrl);
@@ -147,10 +161,13 @@ public class MainActivity extends AppCompatActivity {
     }
 
     private void loadServerUrl(String url) {
+        hasLoadError = false;
+        if (cfgBtn != null) cfgBtn.setVisibility(View.GONE);
         webView.loadUrl(normalizeUrl(url));
     }
 
     private void showOfflinePage() {
+        if (cfgBtn != null) cfgBtn.setVisibility(View.VISIBLE);
         String currentUrl = prefs.getString(KEY_SERVER_URL, DEFAULT_URL);
         String html = "<html><body style='background:#0b1320;color:#fff;font-family:sans-serif;"
                 + "display:flex;flex-direction:column;align-items:center;justify-content:center;height:100vh;margin:0;text-align:center;padding:20px;'>"
