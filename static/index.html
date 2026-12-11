@@ -16,7 +16,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <link rel="stylesheet" href="/static/css/style.css?v=40">
+  <link rel="stylesheet" href="/static/css/style.css?v=48">
 </head>
 <body>
 
@@ -526,43 +526,7 @@
     </div>
 
     <div class="rev-workspace">
-      <!-- BOTONES IZQUIERDA -->
-      <aside class="rev-side-actions rev-left-actions">
-        <!-- APRESURAR LA ORDEN -->
-        <button class="rev-action-btn" onclick="app.rushCurrentOrder()">
-          <div class="rev-icon-box">
-            <svg viewBox="0 0 32 32" width="34" height="34">
-              <path d="M8 4 L20 4 L26 10 L26 28 L8 28 Z" fill="none" stroke="#00e5ff" stroke-width="2"/>
-              <line x1="12" y1="12" x2="18" y2="12" stroke="#00e5ff" stroke-width="2"/>
-              <line x1="12" y1="16" x2="22" y2="16" stroke="#00e5ff" stroke-width="2"/>
-              <circle cx="21" cy="21" r="7" fill="#000" stroke="#00e5ff" stroke-width="2"/>
-              <polyline points="21 17 21 21 24 21" stroke="#00e5ff" stroke-width="2"/>
-            </svg>
-          </div>
-          <span>Apresurar la<br>orden</span>
-        </button>
-
-        <!-- ALERTADOR (PAGER) -->
-        <button class="rev-action-btn" onclick="app.showToast('Alertador (pager) activado')">
-          <div class="rev-icon-box">
-            <svg viewBox="0 0 32 32" width="34" height="34">
-              <rect x="9" y="8" width="14" height="20" rx="3" fill="none" stroke="#00e5ff" stroke-width="2"/>
-              <line x1="13" y1="3" x2="13" y2="8" stroke="#00e5ff" stroke-width="2" stroke-linecap="round"/>
-              <rect x="12" y="11" width="8" height="5" fill="none" stroke="#00e5ff" stroke-width="1.5"/>
-              <circle cx="12" cy="19" r="1" fill="#00e5ff"/>
-              <circle cx="16" cy="19" r="1" fill="#00e5ff"/>
-              <circle cx="20" cy="19" r="1" fill="#00e5ff"/>
-              <circle cx="12" cy="22" r="1" fill="#00e5ff"/>
-              <circle cx="16" cy="22" r="1" fill="#00e5ff"/>
-              <circle cx="20" cy="22" r="1" fill="#00e5ff"/>
-              <circle cx="16" cy="25" r="1" fill="#00e5ff"/>
-            </svg>
-          </div>
-          <span>Alertador<br>(pager)</span>
-        </button>
-      </aside>
-
-      <!-- CENTRO: TICKET DE CUENTA BLANCO MONOSPACE -->
+      <!-- CENTRO: TICKET DE CUENTA BLANCO MONOSPACE (PANTALLA COMPLETA VERTICAL) -->
       <main class="rev-center-ticket-wrap">
         <div class="rev-ticket-card">
           <!-- CABECERA DE TICKET -->
@@ -579,6 +543,9 @@
             <div class="rev-t-row">
               <span id="rev-table-name-txt">Mesa: Bar15</span>
               <span id="rev-guests-txt">Personas: 1</span>
+            </div>
+            <div class="rev-t-row" id="rev-customer-row" style="display:none;">
+              <span id="rev-customer-name-txt"></span>
             </div>
             <div class="rev-t-divider"></div>
           </div>
@@ -645,11 +612,6 @@
           <span>Imprimir</span>
         </button>
       </aside>
-
-      <!-- BOTÓN DIVIDIDO EN ESQUINA INFERIOR DERECHA -->
-      <div class="rev-bottom-right-dock">
-        <button class="rev-split-btn" onclick="app.showToast('Función Dividido')">Dividido</button>
-      </div>
     </div>
   </section>
 
@@ -691,10 +653,6 @@
         <button class="key-btn" onclick="app.pinPress('0')">0</button>
         <button class="key-btn btn-check" onclick="app.submitPin()">✓</button>
       </div>
-
-      <div class="pin-help-text" id="pin-help-message" style="margin-top: 20px; color: #8fa3bf;">
-        <p>🔒 Validación con Access (EmployeeFiles / SecuritySettings). PIN <strong>1</strong>: Administrador (Acceso Máximo).</p>
-      </div>
     </div>
   </section>
 
@@ -705,7 +663,7 @@
     <div class="pos-topbar">
       <div class="pos-title-badge">
         <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;">ALDELO POS</span>
-        <span class="pos-status-text">Seleccione Número de Mesa</span>
+        <span class="pos-status-text" id="tables-screen-title">Seleccione Número de Mesa</span>
       </div>
       <div style="display: flex; align-items: center; gap: 10px;">
         <button class="room-tab-btn" style="background: #2e7d32; font-size: 13px;" onclick="app.loadTables()">🔄 Refrescar</button>
@@ -908,16 +866,15 @@
     <!-- BARRA INFERIOR DE ACCIONES COMPLETA (FOTO 1 ALDELO POS) -->
     <div class="order-bottom-actions-bar">
       <button class="btn-ord-act btn-ord-cancel" onclick="app.cancelCurrentOrder()">Cancelar</button>
-      <button class="btn-ord-act" onclick="app.showScreen('screen-tables')">Mesas</button>
+      <button class="btn-ord-act" onclick="app.openOrderInfoModal()">Mesas</button>
       <button class="btn-ord-act" onclick="app.promptChangeGuests()">Personas</button>
-      <button class="btn-ord-act" onclick="app.showScreen('screen-tables')">Mesa</button>
+      <button class="btn-ord-act" onclick="app.startTableTransfer()">Mesa</button>
       <div class="btn-ord-act btn-ord-empty"></div>
       <button class="btn-ord-act" onclick="app.openCustomerNameModal()">Nombre<br>del cliente</button>
       <button class="btn-ord-act" data-ui-btn="pager" onclick="app.showToast('Alertador (pager) activado')">Alertador<br>(pager)</button>
       <button class="btn-ord-act" data-ui-btn="credit" onclick="app.showToast('Crédito')">Crédito</button>
       <button class="btn-ord-act" data-ui-btn="discount_order" onclick="app.openDiscountSelectModal('order')">Descontar<br>la orden</button>
       <button class="btn-ord-act" data-ui-btn="misc" onclick="app.showToast('Misc')">Misc</button>
-      <button class="btn-ord-act btn-ord-cadena" onclick="app.submitOrderToKitchen(true)">Cadena</button>
       <button class="btn-ord-act btn-ord-listo" id="btn-submit-order" onclick="app.submitOrderToKitchen(false)">Listo</button>
     </div>
 
@@ -1030,9 +987,14 @@
   <!-- MODAL RAZÓN DE LA CANCELACIÓN / NOMBRE DEL CLIENTE (CLON EXACTO ALDELO CON TECLADO) -->
   <div class="modal-overlay aldelo-qty-overlay aldelo-reason-overlay" id="modal-cancel-reason">
     <div class="aldelo-qty-title-badge aldelo-reason-badge" id="aldelo-reason-badge">Razón de la<br>cancelación</div>
-    <button type="button" class="aldelo-kbd-close-btn" id="aldelo-kbd-close-btn" onclick="app.reasonCancel()" title="Cerrar">
-      <span class="aldelo-kbd-close-x">✕</span>
-    </button>
+    <div class="aldelo-kbd-top-actions" id="aldelo-kbd-close-btn">
+      <button type="button" class="aldelo-kbd-close-btn" onclick="app.reasonCancel()" title="Cancelar">
+        <span class="aldelo-kbd-close-x">✕</span>
+      </button>
+      <button type="button" class="aldelo-kbd-close-btn" onclick="app.reasonFinish()" title="Aceptar">
+        <span class="modsel-ok-circle">✓</span>
+      </button>
+    </div>
     <div class="aldelo-reason-container">
       <div class="aldelo-reason-input-wrap">
         <input type="text" id="cancel-reason-input" class="aldelo-reason-input" autocomplete="off" placeholder="Escriba la razón de la cancelación..." />
@@ -1442,6 +1404,161 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js?v=47"></script>
+  <!-- =======================================================
+       MODAL INFORMACIÓN DE LA ORDEN (TRASLADAR MESA / TIPO ORDEN - ALDELO POS)
+       ======================================================= -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-disc-overlay" id="modal-order-info">
+    <div class="aldelo-qty-title-badge aldelo-disc-badge">Información de la<br>orden</div>
+    <button type="button" class="aldelo-disc-ok-top" onclick="app.closeOrderInfoModal()" title="Cerrar">
+      <span class="modsel-ok-circle">✓</span>
+    </button>
+    <div style="display:flex; flex-direction:column; align-items:center; gap:20px; padding:20px;">
+      <div class="aldelo-disc-type-row" style="padding:0; gap:48px;">
+        <button type="button" class="aldelo-disc-type-card" onclick="app.startTableTransfer()">
+          <svg viewBox="0 0 64 64" width="46" height="46">
+            <circle cx="32" cy="32" r="22" fill="#00c853"/>
+            <path d="M24 18 L24 46 M20 18 L20 28 C20 31 28 31 28 28 L28 18 M39 18 L39 46 M39 18 C45 18 45 32 39 32" stroke="#000" stroke-width="3" fill="none" stroke-linecap="round"/>
+          </svg>
+          <span>Mesas</span>
+        </button>
+
+        <button type="button" class="aldelo-disc-type-card" onclick="app.changeOrderType('2', 'Para Llevar')">
+          <svg viewBox="0 0 64 64" width="46" height="46">
+            <path d="M18 18 L46 18 L50 52 L14 52 Z" fill="none" stroke="#29b6f6" stroke-width="3.5" stroke-linejoin="round"/>
+            <path d="M22 18 L24 12 L40 12 L42 18" fill="none" stroke="#29b6f6" stroke-width="3.5" stroke-linejoin="round"/>
+            <rect x="24" y="30" width="16" height="10" rx="2" fill="none" stroke="#29b6f6" stroke-width="2.5"/>
+          </svg>
+          <span>Para Llevar</span>
+        </button>
+      </div>
+
+      <div class="aldelo-disc-type-row" style="padding:0;">
+        <button type="button" class="aldelo-disc-type-card" onclick="app.changeOrderType('3', 'PEDIDOS')">
+          <svg viewBox="0 0 64 64" width="46" height="46">
+            <path d="M12 36 L17 22 C18 19 21 18 25 18 L39 18 C43 18 46 19 47 22 L52 36 L54 44 L10 44 Z" fill="#ff5722"/>
+            <rect x="18" y="23" width="28" height="9" rx="2" fill="#050505"/>
+            <circle cx="19" cy="40" r="3" fill="#050505"/>
+            <circle cx="45" cy="40" r="3" fill="#050505"/>
+            <rect x="13" y="44" width="8" height="5" rx="1" fill="#ff5722"/>
+            <rect x="43" y="44" width="8" height="5" rx="1" fill="#ff5722"/>
+          </svg>
+          <span>PEDIDOS</span>
+        </button>
+      </div>
+    </div>
+  </div>
+
+  <!-- =======================================================
+       MODAL COMBINAR ORDENES (CLON EXACTO ALDELO POS)
+       ======================================================= -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-combine-overlay" id="modal-combine-orders">
+    <div class="combine-topbar">
+      <div class="combine-title-box">Combinar ordenes</div>
+      <div class="combine-center-header">
+        <div id="combine-waiter-header">Ordenes</div>
+        <div id="combine-page-header" style="font-size:19px; font-weight:800; margin-top:4px;">Pagina 1 de 1</div>
+      </div>
+      <div class="combine-top-actions">
+        <button type="button" class="combine-top-btn" onclick="app.combinePromptSearch()">
+          <svg viewBox="0 0 48 48" width="32" height="32">
+            <path d="M12 6 L30 6 L30 34 L25 31 L20 34 L15 31 L12 34 Z" fill="none" stroke="#4db6ac" stroke-width="3" stroke-linejoin="round"/>
+            <line x1="16" y1="14" x2="26" y2="14" stroke="#4db6ac" stroke-width="2.5"/>
+            <line x1="16" y1="21" x2="24" y2="21" stroke="#4db6ac" stroke-width="2.5"/>
+            <circle cx="31" cy="30" r="8" fill="#050505" stroke="#4db6ac" stroke-width="3"/>
+            <line x1="37" y1="36" x2="43" y2="42" stroke="#4db6ac" stroke-width="3.5" stroke-linecap="round"/>
+          </svg>
+          <span>Búsqueda</span>
+        </button>
+        <button type="button" class="combine-top-btn combine-top-btn-ok" onclick="app.confirmCombineOrders()" title="Confirmar combinación">
+          <span class="modsel-ok-circle">✓</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="combine-cards-grid" id="combine-orders-grid"></div>
+  </div>
+
+  <!-- MODAL CONFIRMACIÓN: COMBINE LA ORDEN ACTUAL (CLON EXACTO ALDELO POS) -->
+  <div class="modal-overlay aldelo-qty-overlay aldelo-combine-overlay" id="modal-combine-confirm" style="z-index: 1145;">
+    <div class="combine-topbar" style="margin-bottom: 10px;">
+      <div class="combine-title-box">Combine la orden<br>actual</div>
+      <div class="combine-top-actions">
+        <button type="button" class="combine-top-btn" onclick="app.cancelCombineConfirm()" title="Cancelar">
+          <span class="aldelo-kbd-close-x">✕</span>
+        </button>
+        <button type="button" class="combine-top-btn combine-top-btn-ok" onclick="app.executeCombineConfirm()" title="Confirmar combinación">
+          <span class="modsel-ok-circle">✓</span>
+        </button>
+      </div>
+    </div>
+
+    <div class="rev-workspace" style="padding: 4px 20px 10px 20px;">
+      <main class="rev-center-ticket-wrap">
+        <div class="rev-ticket-card">
+          <div class="rev-ticket-header">
+            <div class="rev-t-row">
+              <span id="comb-waiter-name">Mesero: -</span>
+              <span id="comb-station-txt">Estación: 1</span>
+            </div>
+            <div class="rev-t-divider"></div>
+            <div class="rev-t-row">
+              <span id="comb-order-id-txt"># de Orden: -</span>
+              <span id="comb-order-type-txt">Mesas</span>
+            </div>
+            <div class="rev-t-row">
+              <span id="comb-table-name-txt">Mesa: -</span>
+              <span id="comb-guests-txt">Personas: 1</span>
+            </div>
+            <div class="rev-t-row" id="comb-customer-row" style="display:none;">
+              <span id="comb-customer-name-txt"></span>
+            </div>
+            <div class="rev-t-divider"></div>
+          </div>
+
+          <div class="rev-ticket-items" id="comb-ticket-items-list"></div>
+
+          <div class="rev-ticket-footer">
+            <div class="rev-acc-num-line" id="comb-account-num-txt">&gt;&gt; # de cuenta: 1 &lt;&lt;</div>
+            <div class="rev-date-time-line" id="comb-datetime-txt"></div>
+          </div>
+
+          <div class="rev-nav-arrows">
+            <button type="button" class="rev-arrow-btn" onclick="app.scrollCombineConfirm(-60)">▲</button>
+            <button type="button" class="rev-arrow-btn" onclick="app.scrollCombineConfirm(60)">▼</button>
+          </div>
+
+          <div class="rev-totals-bar">
+            <div class="rev-tot-box">
+              <span class="rev-tot-lbl">Subtotal</span>
+              <span class="rev-tot-val" id="comb-subtotal-val">0,00</span>
+            </div>
+            <div class="rev-tot-box">
+              <span class="rev-tot-lbl">Impuesto</span>
+              <span class="rev-tot-val" id="comb-tax-val">0,00</span>
+            </div>
+            <div class="rev-tot-box">
+              <span class="rev-tot-lbl" style="color: #ff9800;">Total debido</span>
+              <span class="rev-tot-val due" id="comb-total-due-val">$0,00</span>
+            </div>
+          </div>
+        </div>
+      </main>
+
+      <aside class="rev-side-actions">
+        <button type="button" class="rev-action-btn" onclick="app.printCombineConfirmOrder()">
+          <div class="rev-icon-box">
+            <svg viewBox="0 0 32 32" width="34" height="34">
+              <polyline points="8 12 8 4 24 4 24 12" fill="none" stroke="#00e676" stroke-width="2"/>
+              <path d="M8 22 L5 22 C4 22 3 21 3 20 L3 14 C3 13 4 12 5 12 L27 12 C28 12 29 13 29 14 L29 20 C29 21 28 22 27 22 L24 22" fill="none" stroke="#00e676" stroke-width="2"/>
+              <rect x="8" y="18" width="16" height="10" fill="#000" stroke="#00e676" stroke-width="2"/>
+            </svg>
+          </div>
+          <span>Imprimir</span>
+        </button>
+      </aside>
+    </div>
+  </div>
+
+  <script src="/static/js/app.js?v=54"></script>
 </body>
 </html>

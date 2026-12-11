@@ -466,6 +466,31 @@ def test_printers():
     res = printer.print_test_ticket()
     return {"results": res}
 
+class CombineOrdersRequest(BaseModel):
+    source_order_ids: List[int]
+
+@app.post("/api/orders/{order_id}/combine")
+def combine_orders_endpoint(order_id: int, req: CombineOrdersRequest):
+    try:
+        return db.combine_orders(order_id, req.source_order_ids)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
+class TransferTableRequest(BaseModel):
+    table_id: int = 0
+    order_type: str = "1"  # "1"=Mesas, "2"=Para Llevar, "3"=Pedidos
+
+@app.post("/api/orders/{order_id}/transfer-table")
+def transfer_order_table_endpoint(order_id: int, req: TransferTableRequest):
+    try:
+        return db.transfer_order_table(order_id, table_id=req.table_id, order_type=req.order_type)
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 class SplitOrderRequest(BaseModel):
     splits: List[List[int]]  # list of new checks, each containing transaction IDs to move
 

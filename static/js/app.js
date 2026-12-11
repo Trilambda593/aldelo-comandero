@@ -920,6 +920,17 @@ const app = {
       document.getElementById('rev-order-type-txt').textContent = order.order_type || "Mesas";
       document.getElementById('rev-table-name-txt').textContent = `Mesa: ${order.table_text || order.table_id}`;
       document.getElementById('rev-guests-txt').textContent = `Personas: ${order.guests || 1}`;
+      const revCustRow = document.getElementById('rev-customer-row');
+      const revCustTxt = document.getElementById('rev-customer-name-txt');
+      if (revCustRow && revCustTxt) {
+        if (order.customer_name) {
+          revCustTxt.textContent = `Cliente: ${order.customer_name}`;
+          revCustRow.style.display = 'flex';
+        } else {
+          revCustTxt.textContent = '';
+          revCustRow.style.display = 'none';
+        }
+      }
 
       // Renderizar platos del ticket
       const listEl = document.getElementById('rev-ticket-items-list');
@@ -1154,8 +1165,90 @@ const app = {
   },
 
   trackGuestNumber: true,
+  isTransferringTable: false,
 
-  onSelectTable(table) {
+  openOrderInfoModal() {
+    document.getElementById('modal-order-info').classList.add('active');
+  },
+
+  closeOrderInfoModal() {
+    document.getElementById('modal-order-info').classList.remove('active');
+  },
+
+  async startTableTransfer() {
+    this.closeOrderInfoModal();
+    this.isTransferringTable = true;
+    const ttl = document.getElementById('tables-screen-title');
+    if (ttl) ttl.textContent = 'Seleccione la nueva mesa para pasar la orden';
+    await this.loadTables();
+    this.showScreen('screen-tables');
+  },
+
+  async changeOrderType(typeCode, typeLabel) {
+    this.closeOrderInfoModal();
+    if (this.currentOrderId) {
+      try {
+        const res = await fetch(`/api/orders/${this.currentOrderId}/transfer-table`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ table_id: 0, order_type: typeCode })
+        });
+        if (!res.ok) throw new Error("No se pudo cambiar el tipo de orden");
+        this.showToast(`Orden #${this.currentOrderId} cambiada a ${typeLabel}`);
+        const tblEl = document.getElementById('ticket-table-title');
+        if (tblEl) tblEl.textContent = `Tipo: ${typeLabel}`;
+        const stEl = document.getElementById('order-screen-table-status');
+        if (stEl) stEl.textContent = `${typeLabel} (Orden #${this.currentOrderId})`;
+      } catch (e) {
+        this.showToast(e.message, true);
+      }
+    } else {
+      this.showToast(`Tipo seleccionado: ${typeLabel}`);
+    }
+  },
+
+  async onSelectTable(table) {
+    // Modo traslado de orden a otra mesa
+    if (this.isTransferringTable) {
+      this.isTransferringTable = false;
+      const ttl = document.getElementById('tables-screen-title');
+      if (ttl) ttl.textContent = 'Seleccione Número de Mesa';
+
+      const targetNum = table.number || table.id;
+      if (this.currentOrderId) {
+        try {
+          const res = await fetch(`/api/orders/${this.currentOrderId}/transfer-table`, {
+            method: 'POST',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ table_id: table.id, order_type: '1' })
+          });
+          if (!res.ok) {
+            const err = await res.json();
+            throw new Error(err.detail || "Error al pasar la orden de mesa");
+          }
+          this.selectedTable = { id: table.id, number: targetNum, is_occupied: true };
+          const tblEl = document.getElementById('ticket-table-title');
+          if (tblEl) tblEl.textContent = `Mesa: ${targetNum}`;
+          const stEl = document.getElementById('order-screen-table-status');
+          if (stEl) stEl.textContent = `Mesa ${targetNum} (Cuenta #${this.currentAccountNumber || 1} • Orden #${this.currentOrderId})`;
+          this.showScreen('screen-order');
+          this.showToast(`Orden #${this.currentOrderId} pasada a Mesa ${targetNum}`);
+        } catch (e) {
+          this.showToast(e.message, true);
+          this.showScreen('screen-order');
+        }
+      } else {
+        this.selectedTable = { id: table.id, number: targetNum, is_occupied: table.is_occupied };
+        const tblEl = document.getElementById('ticket-table-title');
+        if (tblEl) tblEl.textContent = `Mesa: ${targetNum}`;
+        const stEl = document.getElementById('order-screen-table-status');
+        if (stEl) stEl.textContent = `Mesa ${targetNum}`;
+        this.showScreen('screen-order');
+        this.showToast(`Mesa cambiada a ${targetNum}`);
+      }
+      return;
+    }
+
     this.selectedTable = table;
     if (table.is_occupied) {
       this.openTableChecks(table.id);
@@ -1240,16 +1333,18 @@ const app = {
       const subtotalVal = (parseFloat(chk.subtotal) || 0.0).toFixed(2).replace('.', ',');
       const taxVal = (parseFloat(chk.tax) || 0.0).toFixed(2).replace('.', ',');
       const totalVal = (parseFloat(chk.total) || 0.0).toFixed(2).replace('.', ',');
-      const acctNum = chk.account_number || chk.check_index || (idx + 1);
-      const totalChecks = chk.total_accounts || chk.total_checks || checks.length;
+      const checkPos = idx + 1;
+      const totalTableChecks = checks.length;
+      const acctNum = chk.account_number || checkPos;
+      const stDisplay = chk.station_id || this.activeStationId || 5;
 
       card.innerHTML = `
-        <div class="chk-card-header"># de Cheque: ${acctNum}/${totalChecks}</div>
+        <div class="chk-card-header"># de Cheque: ${checkPos}/${totalTableChecks}</div>
         <div class="chk-receipt-body" id="chk-receipt-body-${idx}">
           <div class="chk-receipt-header-meta">
             <div class="chk-meta-row">
               <span>Mesero: ${chk.waiter_name || 'Oscar'}</span>
-              <span>Estación: 16</span>
+              <span>Estación: ${stDisplay}</span>
             </div>
             <div style="border-bottom: 1px dashed #000; margin: 4px 0;"></div>
             <div class="chk-meta-row">
@@ -1260,6 +1355,7 @@ const app = {
               <span>Mesa: ${chk.table_text || (this.tableChecksData ? this.tableChecksData.table_number : '')}</span>
               <span>Personas: ${chk.guests || 1}</span>
             </div>
+            ${chk.customer_name ? `<div class="chk-meta-row" style="font-weight:900;"><span>Cliente: ${chk.customer_name}</span></div>` : ''}
           </div>
 
           <div class="chk-receipt-items">
@@ -1508,7 +1604,7 @@ const app = {
       }
   
       btn.innerHTML = `
-        ${g.image ? `<img src="${g.image}" alt="${g.name}" onerror="this.style.display='none'">` : '🍽️'}
+        ${g.image ? `<img src="${g.image}" alt="" onerror="this.remove()">` : ''}
         <span>${g.name}</span>
       `;
       btn.onclick = () => {
@@ -2913,7 +3009,213 @@ const app = {
       this.showToast(e.message, true);
     }
   },
-  actionCombine() { this.showToast("Combinar cuentas en caja"); },
+  // --- COMBINAR ORDENES (ALDELO POS) ---
+  combineCandidates: [],
+  combineSelectedIds: new Set(),
+  combineSearchFilter: "",
+
+  async actionCombine() {
+    if (!this.currentOrderId) {
+      this.showToast("Envíe primero la orden (Listo) antes de combinarla con otra", true);
+      return;
+    }
+
+    this.combineSelectedIds = new Set();
+    this.combineSearchFilter = "";
+
+    const wName = this.currentWaiter ? (this.currentWaiter.first_name || this.currentWaiter.name || "MESERO") : "MESERO";
+    const hdr = document.getElementById('combine-waiter-header');
+    if (hdr) hdr.textContent = `${wName} 's Ordenes`;
+
+    try {
+      // Solo órdenes de tipo Mesas (type_filter=1), sin Para Llevar ni otros tipos
+      const res = await fetch('/api/recall-orders?type_filter=1');
+      if (!res.ok) throw new Error("No se pudieron cargar las órdenes abiertas");
+      const list = await res.json();
+      this.combineCandidates = (list || [])
+        .filter(o => Number(o.order_id) !== Number(this.currentOrderId) && !o.is_paid && String(o.order_type_id || '1') === '1')
+        .sort((a, b) => {
+          const cmpTable = String(a.table || '').localeCompare(String(b.table || ''), 'es', { numeric: true, sensitivity: 'base' });
+          if (cmpTable !== 0) return cmpTable;
+          return Number(a.order_id) - Number(b.order_id);
+        });
+    } catch (e) {
+      this.showToast(e.message, true);
+      return;
+    }
+
+    this.renderCombineOrders();
+    document.getElementById('modal-combine-orders').classList.add('active');
+  },
+
+  closeCombineOrdersModal() {
+    document.getElementById('modal-combine-orders').classList.remove('active');
+    this.combineCandidates = [];
+    this.combineSelectedIds = new Set();
+  },
+
+  combinePromptSearch() {
+    const q = prompt("Buscar por # de Orden o Mesa (deje vacío para ver todas):", this.combineSearchFilter || "");
+    if (q !== null) {
+      this.combineSearchFilter = q.trim().toLowerCase();
+      this.renderCombineOrders();
+    }
+  },
+
+  renderCombineOrders() {
+    const grid = document.getElementById('combine-orders-grid');
+    if (!grid) return;
+    grid.innerHTML = "";
+
+    const filtered = this.combineCandidates.filter(o => {
+      if (!this.combineSearchFilter) return true;
+      const oidStr = String(o.order_id || '');
+      const tblStr = String(o.table || '').toLowerCase();
+      return oidStr.includes(this.combineSearchFilter) || tblStr.includes(this.combineSearchFilter);
+    });
+
+    if (filtered.length === 0) {
+      grid.innerHTML = `<div style="color:#ccc; font-size:16px; padding:30px; width:100%; text-align:center;">No hay otras órdenes abiertas para combinar</div>`;
+      return;
+    }
+
+    filtered.forEach(o => {
+      const oid = Number(o.order_id);
+      const isSel = this.combineSelectedIds.has(oid);
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = `combine-order-card ${isSel ? 'selected' : ''}`;
+      const amt = `$${Number(o.amount || 0).toFixed(2)}`;
+      const timeStr = o.time || '';
+      const tblLabel = o.table ? `MESA: ${o.table}` : (o.order_type || 'Mesas');
+      btn.innerHTML = `
+        <div># de Orden: ${oid}</div>
+        <div>${amt} &nbsp; ${timeStr}</div>
+        <div>${tblLabel}</div>
+      `;
+      btn.onclick = () => {
+        this.openCombineConfirmModal(oid);
+      };
+      grid.appendChild(btn);
+    });
+  },
+
+  combinePreviewOrderId: null,
+
+  async openCombineConfirmModal(orderId) {
+    try {
+      const res = await fetch(`/api/orders/${orderId}`);
+      if (!res.ok) throw new Error("No se pudo cargar el detalle de la orden");
+      const order = await res.json();
+      this.combinePreviewOrderId = orderId;
+
+      const setTxt = (id, val) => { const el = document.getElementById(id); if (el) el.textContent = val; };
+      setTxt('comb-waiter-name', `Mesero: ${order.waiter_name || '-'}`);
+      setTxt('comb-station-txt', `Estación: ${order.station_id || 1}`);
+      setTxt('comb-order-id-txt', `# de Orden: ${order.order_id}`);
+      setTxt('comb-order-type-txt', order.order_type || 'Mesas');
+      setTxt('comb-table-name-txt', `Mesa: ${order.table_text || order.table_id || '-'}`);
+      setTxt('comb-guests-txt', `Personas: ${order.guests || 1}`);
+      const combCustRow = document.getElementById('comb-customer-row');
+      const combCustTxt = document.getElementById('comb-customer-name-txt');
+      if (combCustRow && combCustTxt) {
+        if (order.customer_name) {
+          combCustTxt.textContent = `Cliente: ${order.customer_name}`;
+          combCustRow.style.display = 'flex';
+        } else {
+          combCustTxt.textContent = '';
+          combCustRow.style.display = 'none';
+        }
+      }
+      setTxt('comb-account-num-txt', `>> # de cuenta:   ${order.account_number || 1} <<`);
+      setTxt('comb-datetime-txt', order.order_datetime || '');
+
+      const listEl = document.getElementById('comb-ticket-items-list');
+      if (listEl) {
+        listEl.innerHTML = "";
+        (order.items || []).forEach(it => {
+          if (it.cancelled) return;
+          const line = document.createElement('div');
+          line.className = 'rev-item-line';
+          const price = ((Number(it.unit_price || 0)) * Number(it.quantity || 1)).toFixed(2).replace('.', ',');
+          line.innerHTML = `<span>${it.quantity} *${it.name}</span><span>${price}</span>`;
+          listEl.appendChild(line);
+          (it.modifiers || []).forEach(m => {
+            const ml = document.createElement('div');
+            ml.className = 'rev-mod-line';
+            ml.textContent = `${m.name} ${Number(m.cost || 0).toFixed(2).replace('.', ',')}Cada uno`;
+            listEl.appendChild(ml);
+          });
+        });
+      }
+
+      const sub = Number(order.subtotal || 0);
+      const tax = Number(order.tax_amount || 0);
+      const tot = Number(order.total_due || (sub + tax));
+      setTxt('comb-subtotal-val', sub.toFixed(2).replace('.', ','));
+      setTxt('comb-tax-val', tax.toFixed(2).replace('.', ','));
+      setTxt('comb-total-due-val', `$${tot.toFixed(2).replace('.', ',')}`);
+
+      document.getElementById('modal-combine-confirm').classList.add('active');
+    } catch (e) {
+      this.showToast(e.message, true);
+    }
+  },
+
+  scrollCombineConfirm(delta) {
+    const el = document.getElementById('comb-ticket-items-list');
+    if (el) el.scrollTop += delta;
+  },
+
+  cancelCombineConfirm() {
+    this.combinePreviewOrderId = null;
+    document.getElementById('modal-combine-confirm').classList.remove('active');
+  },
+
+  async printCombineConfirmOrder() {
+    if (!this.combinePreviewOrderId) return;
+    try {
+      const res = await fetch(`/api/orders/${this.combinePreviewOrderId}/print-check`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        this.showToast(`Precuenta de Orden #${this.combinePreviewOrderId} impresa`);
+      } else {
+        this.showToast("No se pudo imprimir la precuenta", true);
+      }
+    } catch (e) {
+      this.showToast("Error al imprimir precuenta", true);
+    }
+  },
+
+  async executeCombineConfirm() {
+    if (!this.combinePreviewOrderId || !this.currentOrderId) {
+      this.cancelCombineConfirm();
+      return;
+    }
+    const sourceId = this.combinePreviewOrderId;
+    try {
+      const res = await fetch(`/api/orders/${this.currentOrderId}/combine`, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ source_order_ids: [sourceId] })
+      });
+      if (!res.ok) {
+        const err = await res.json();
+        throw new Error(err.detail || "No se pudo combinar la orden");
+      }
+      this.cancelCombineConfirm();
+      this.closeCombineOrdersModal();
+      const targetTable = this.selectedTable ? this.selectedTable.number : '';
+      this.showToast(`¡Orden #${sourceId} combinada en Mesa ${targetTable}!`);
+      await this.openExistingOrder(this.currentOrderId);
+    } catch (e) {
+      this.showToast(e.message, true);
+    }
+  },
+
+  async confirmCombineOrders() {
+    this.closeCombineOrdersModal();
+  },
 
   // --- MODAL CANTIDAD (FLUJO ALDELO: CANTIDAD -> SELECCIONAR PRODUCTO) ---
   setPendingQuantity(q) {

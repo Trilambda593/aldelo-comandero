@@ -123,6 +123,155 @@ def get_station_id() -> int:
     return valid_stations[0] if valid_stations else 1
 
 @with_db_lock
+def combine_orders(target_order_id: int, source_order_ids: List[int]) -> Dict[str, Any]:
+    """
+    Combines one or more open orders into `target_order_id` (keeping target's table).
+    Moves all OrderTransactions to target_order_id, closes/voids merged source orders,
+    and recalculates target order totals.
+    """
+    clean_sources = [int(sid) for sid in source_order_ids if sid and int(sid) != int(target_order_id)]
+    if not clean_sources:
+        return {"success": True, "target_order_id": int(target_order_id), "merged_count": 0}
+
+    conn = get_connection()
+    tax_rate = get_tax_rate()
+
+    rs_t = win32com.client.Dispatch("ADODB.Recordset")
+    rs_t.Open(f"SELECT OrderID, SalesTaxRate, GuestNumber FROM OrderHeaders WHERE OrderID = {int(target_order_id)}", conn)
+    if rs_t.EOF:
+        rs_t.Close()
+        conn.Close()
+        raise ValueError(f"Orden destino #{target_order_id} no encontrada")
+    target_tax_rate = float(rs_t.Fields("SalesTaxRate").Value or tax_rate)
+    target_guests = int(rs_t.Fields("GuestNumber").Value or 1)
+    rs_t.Close()
+
+    conn.BeginTrans()
+    try:
+        added_guests = 0
+        for sid in clean_sources:
+            # Read source guest count
+            rs_sg = win32com.client.Dispatch("ADODB.Recordset")
+            rs_sg.Open(f"SELECT GuestNumber FROM OrderHeaders WHERE OrderID = {sid}", conn)
+            if not rs_sg.EOF:
+                added_guests += int(rs_sg.Fields("GuestNumber").Value or 0)
+            rs_sg.Close()
+
+            # Move all transactions from source order to target order
+            conn.Execute(f"UPDATE OrderTransactions SET OrderID = {int(target_order_id)} WHERE OrderID = {sid}")
+
+            # Close/void source order so its old table is freed
+            rs_s = win32com.client.Dispatch("ADODB.Recordset")
+            rs_s.Open(
+                f"SELECT OrderID, OrderStatus, SubTotal, SalesTaxAmountUsed, AmountDue, DineInTableID "
+                f"FROM OrderHeaders WHERE OrderID = {sid}",
+                conn, 1, 3
+            )
+            if not rs_s.EOF:
+                rs_s.Fields("OrderStatus").Value = "3"
+                rs_s.Fields("SubTotal").Value = 0.0
+                rs_s.Fields("SalesTaxAmountUsed").Value = 0.0
+                rs_s.Fields("AmountDue").Value = 0.0
+                rs_s.Update()
+            rs_s.Close()
+
+        # Recalculate target order totals from all active transactions
+        rs_sum = win32com.client.Dispatch("ADODB.Recordset")
+        rs_sum.Open(
+            f"SELECT ExtendedPrice, DiscountAmountUsed FROM OrderTransactions "
+            f"WHERE OrderID = {int(target_order_id)} AND (TransactionStatus IS NULL OR TransactionStatus <> '3')",
+            conn
+        )
+        sub = 0.0
+        while not rs_sum.EOF:
+            ep = float(rs_sum.Fields("ExtendedPrice").Value or 0.0)
+            du = float(rs_sum.Fields("DiscountAmountUsed").Value or 0.0)
+            sub += max(0.0, ep - du)
+            rs_sum.MoveNext()
+        rs_sum.Close()
+
+        sub = round(sub, 2)
+        tx = round(sub * (target_tax_rate / 100.0), 2)
+        tot = round(sub + tx, 2)
+
+        rs_u = win32com.client.Dispatch("ADODB.Recordset")
+        rs_u.Open(
+            f"SELECT OrderID, SubTotal, SalesTaxAmountUsed, AmountDue, GuestNumber "
+            f"FROM OrderHeaders WHERE OrderID = {int(target_order_id)}",
+            conn, 1, 3
+        )
+        if not rs_u.EOF:
+            rs_u.Fields("SubTotal").Value = sub
+            rs_u.Fields("SalesTaxAmountUsed").Value = tx
+            rs_u.Fields("AmountDue").Value = tot
+            if added_guests > 0:
+                rs_u.Fields("GuestNumber").Value = target_guests + added_guests
+            rs_u.Update()
+        rs_u.Close()
+
+        conn.CommitTrans()
+        conn.Close()
+        return {
+            "success": True,
+            "target_order_id": int(target_order_id),
+            "merged_order_ids": clean_sources,
+            "merged_count": len(clean_sources),
+            "subtotal": sub,
+            "tax_amount": tx,
+            "total_due": tot
+        }
+    except Exception as e:
+        try:
+            conn.RollbackTrans()
+        except Exception:
+            pass
+        conn.Close()
+        raise e
+
+@with_db_lock
+def transfer_order_table(order_id: int, table_id: int = 0, order_type: str = "1") -> Dict[str, Any]:
+    """Transfers an existing Aldelo order to another table or order type (1=Mesas, 2=Para Llevar, 3=Pedidos)."""
+    conn = get_connection()
+    rs = win32com.client.Dispatch("ADODB.Recordset")
+    rs.Open(
+        f"SELECT OrderID, OrderType, DineInTableID FROM OrderHeaders WHERE OrderID = {int(order_id)}",
+        conn, 1, 3
+    )
+    if rs.EOF:
+        rs.Close()
+        conn.Close()
+        raise ValueError(f"Orden #{order_id} no encontrada")
+
+    clean_type = str(order_type or "1").strip()
+    rs.Fields("OrderType").Value = clean_type
+    if clean_type == "1" and table_id and int(table_id) > 0:
+        rs.Fields("DineInTableID").Value = int(table_id)
+    else:
+        rs.Fields("DineInTableID").Value = None
+    rs.Update()
+    rs.Close()
+
+    table_text = ""
+    if clean_type == "1" and table_id and int(table_id) > 0:
+        try:
+            rs_t = win32com.client.Dispatch("ADODB.Recordset")
+            rs_t.Open(f"SELECT DineInTableText FROM DineInTables WHERE DineInTableID = {int(table_id)}", conn)
+            if not rs_t.EOF:
+                table_text = str(rs_t.Fields("DineInTableText").Value or "").strip()
+            rs_t.Close()
+        except Exception:
+            pass
+
+    conn.Close()
+    return {
+        "success": True,
+        "order_id": int(order_id),
+        "order_type": clean_type,
+        "table_id": int(table_id) if (clean_type == "1" and table_id) else 0,
+        "table_text": table_text
+    }
+
+@with_db_lock
 def split_order(order_id: int, splits: List[List[int]]) -> Dict[str, Any]:
     """
     Splits an existing Aldelo order into multiple open checks on the same table.
@@ -677,11 +826,16 @@ def _convert_pic_path(pic_name: Optional[str]) -> Optional[str]:
     if not pic_name:
         return None
     p = pic_name.replace("\\", "/").strip()
+    if not p:
+        return None
     base, _ = os.path.splitext(p)
     key = os.path.basename(base).lower().strip()
     if key in IMG_LOOKUP:
         return IMG_LOOKUP[key]
-    return f"{IMG_BASE_URL}/{base}.png"
+    cand_file = os.path.join(STATIC_IMG_DIR, f"{base}.png")
+    if os.path.exists(cand_file):
+        return f"{IMG_BASE_URL}/{base}.png"
+    return None
 
 def _convert_color_to_hex(val: Optional[int]) -> Optional[str]:
     if val is None or val < 0 or val == 11198973:
@@ -691,12 +845,69 @@ def _convert_color_to_hex(val: Optional[int]) -> Optional[str]:
     b = (val >> 16) & 0xFF
     return f"#{r:02x}{g:02x}{b:02x}"
 
+def _time_in_window(now_hm: int, start_val, stop_val) -> bool:
+    """Checks if current minutes-since-midnight `now_hm` is within Aldelo AvailStartTime..AvailStopTime."""
+    if start_val is None or stop_val is None:
+        return True
+    try:
+        s_hm = int(start_val.hour) * 60 + int(start_val.minute)
+        e_hm = int(stop_val.hour) * 60 + int(stop_val.minute)
+    except Exception:
+        return True
+    if s_hm == e_hm:
+        return False
+    if s_hm < e_hm:
+        return s_hm <= now_hm <= e_hm
+    # Crosses midnight
+    return now_hm >= s_hm or now_hm <= e_hm
+
 @with_db_lock
 def get_menu_groups():
     conn = get_connection()
+    now = datetime.now()
+    today_wd = now.isoweekday()  # 1=Lunes .. 7=Domingo (igual que Aldelo MenuGroupSchedule.WeekDay)
+    now_hm = now.hour * 60 + now.minute
+
+    # 1. Contar productos activos por MenuGroupID para ocultar categorías vacías
+    item_counts: Dict[int, int] = {}
+    try:
+        rs_cnt = win32com.client.Dispatch("ADODB.Recordset")
+        rs_cnt.Open(
+            "SELECT MenuGroupID, COUNT(*) AS Cnt FROM MenuItems "
+            "WHERE MenuItemInActive = False AND DisplayIndex >= 0 "
+            "GROUP BY MenuGroupID",
+            conn
+        )
+        while not rs_cnt.EOF:
+            gid_c = rs_cnt.Fields("MenuGroupID").Value
+            if gid_c is not None:
+                item_counts[int(gid_c)] = int(rs_cnt.Fields("Cnt").Value or 0)
+            rs_cnt.MoveNext()
+        rs_cnt.Close()
+    except Exception:
+        pass
+
+    # 2. Leer horarios de disponibilidad en MenuGroupSchedule (ej. PROMO LUNES, PROMO MARTES...)
+    schedules_by_group: Dict[int, List[tuple]] = {}
+    try:
+        rs_sch = win32com.client.Dispatch("ADODB.Recordset")
+        rs_sch.Open("SELECT MenuGroupID, WeekDay, AvailStartTime, AvailStopTime FROM MenuGroupSchedule", conn)
+        while not rs_sch.EOF:
+            gid_s = rs_sch.Fields("MenuGroupID").Value
+            if gid_s is not None:
+                schedules_by_group.setdefault(int(gid_s), []).append((
+                    int(rs_sch.Fields("WeekDay").Value or 0),
+                    rs_sch.Fields("AvailStartTime").Value,
+                    rs_sch.Fields("AvailStopTime").Value
+                ))
+            rs_sch.MoveNext()
+        rs_sch.Close()
+    except Exception:
+        pass
+
     rs = win32com.client.Dispatch("ADODB.Recordset")
     rs.Open(
-        "SELECT MenuGroupID, MenuGroupText, DisplayIndex, PictureName, ButtonColor "
+        "SELECT MenuGroupID, MenuGroupText, DisplayIndex, PictureName, ButtonColor, AvailStartTime, AvailStopTime "
         "FROM MenuGroups "
         "WHERE MenuGroupInActive = False AND DisplayIndex >= 0 "
         "ORDER BY DisplayIndex ASC, MenuGroupID ASC",
@@ -704,10 +915,35 @@ def get_menu_groups():
     )
     groups = []
     while not rs.EOF:
+        gid = int(rs.Fields("MenuGroupID").Value)
+
+        # Ocultar categorías sin productos activos
+        if item_counts and item_counts.get(gid, 0) == 0:
+            rs.MoveNext()
+            continue
+
+        # Verificar horario general en MenuGroups
+        g_start = rs.Fields("AvailStartTime").Value
+        g_stop = rs.Fields("AvailStopTime").Value
+        if g_start is not None and g_stop is not None:
+            if not _time_in_window(now_hm, g_start, g_stop):
+                rs.MoveNext()
+                continue
+
+        # Verificar horario por día de la semana en MenuGroupSchedule
+        if gid in schedules_by_group:
+            today_rows = [r for r in schedules_by_group[gid] if r[0] == today_wd]
+            if not today_rows:
+                rs.MoveNext()
+                continue
+            if not any(_time_in_window(now_hm, r[1], r[2]) for r in today_rows):
+                rs.MoveNext()
+                continue
+
         disp_idx = int(rs.Fields("DisplayIndex").Value or 0)
         btn_col = rs.Fields("ButtonColor").Value
         groups.append({
-            "id": int(rs.Fields("MenuGroupID").Value),
+            "id": gid,
             "name": str(rs.Fields("MenuGroupText").Value or "").strip(),
             "display_index": disp_idx,
             "image": _convert_pic_path(rs.Fields("PictureName").Value),
