@@ -16,7 +16,7 @@
   <meta http-equiv="Cache-Control" content="no-cache, no-store, must-revalidate">
   <meta http-equiv="Pragma" content="no-cache">
   <meta http-equiv="Expires" content="0">
-  <link rel="stylesheet" href="/static/css/style.css?v=48">
+  <link rel="stylesheet" href="/static/css/style.css?v=57">
 </head>
 <body>
 
@@ -277,6 +277,18 @@
 
         <!-- ================= PANEL 3: BOTONES COMANDERO (ACTIVAR / OCULTAR) ================= -->
         <div id="bo-panel-ui-buttons" style="display: none;">
+          <!-- MODO MÓVIL (SOLO ESTE DISPOSITIVO) -->
+          <div style="border: 2px solid #0284c7; padding: 14px 18px; border-radius: 6px; background: #f0f9ff; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h3 style="margin: 0; font-size: 16px; color: #0369a1;">📱 Modo Móvil (Interfaz optimizada para Celular)</h3>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #334155;">Actívalo solo en teléfonos celulares para reorganizar categorías, productos, acciones y comanda a pantalla completa. Si está desactivado, se mantiene el formato Tablet clásico.</p>
+            </div>
+            <label style="display: inline-flex; align-items: center; gap: 10px; background: #fff; border: 2px solid #0284c7; padding: 8px 14px; border-radius: 8px; cursor: pointer; font-weight: 800; font-size: 14px; color: #0f172a;">
+              <input type="checkbox" id="bo-mobile-mode-chk" style="width: 22px; height: 22px; accent-color: #0284c7; cursor: pointer;" onchange="app.toggleMobileModeFromBo(this.checked)">
+              <span id="bo-mobile-mode-label">Activar Modo Móvil</span>
+            </label>
+          </div>
+
           <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
               <div>
@@ -368,6 +380,12 @@
             <path d="M21 16 L27 16 L24 22 L24 26 L21 26 Z" fill="none" stroke="#00e5ff" stroke-width="2"/>
           </svg>
           <span>Mis<br>ordenes</span>
+        </button>
+
+        <!-- BOTÓN BUSCAR (EXCLUSIVO MODO MÓVIL) -->
+        <button class="recall-top-btn mob-recall-search-btn" id="mob-recall-search-btn" onclick="app.toggleMobileRecallSearch()" title="Búsqueda rápida">
+          <span style="font-size: 20px;">🔍</span>
+          <span>Buscar</span>
         </button>
 
         <!-- BOTÓN CERRAR / LISTO (CÍRCULO VERDE) -->
@@ -772,9 +790,17 @@
         <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;">ALDELO POS</span>
         <span class="pos-status-text" id="order-screen-table-status">Mesa Activa</span>
       </div>
-      <div style="display: flex; align-items: center; gap: 10px;">
+      <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
         <button class="room-tab-btn" style="background: #455a64; font-size: 13px;" onclick="app.showScreen('screen-tables')">Mesas</button>
+        <button class="room-tab-btn mob-home-btn" style="background: #263238; font-size: 13px;" onclick="app.goHome()">🏠 Inicio</button>
       </div>
+    </div>
+
+    <!-- PESTAÑAS EXCLUSIVAS DE MODO MÓVIL (MENÚ / COMANDA / ACCIONES) -->
+    <div class="mobile-order-tabs" id="mobile-order-tabs">
+      <button type="button" class="mob-tab-btn active" id="mob-tab-menu" onclick="app.setMobileOrderTab('menu')">🍽️ Menú</button>
+      <button type="button" class="mob-tab-btn" id="mob-tab-ticket" onclick="app.setMobileOrderTab('ticket')">🧾 Comanda (<span id="mob-tab-count">0</span>)</button>
+      <button type="button" class="mob-tab-btn" id="mob-tab-actions" onclick="app.setMobileOrderTab('actions')">⚙️ Opciones</button>
     </div>
 
     <div class="order-workspace">
@@ -1559,6 +1585,6 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js?v=54"></script>
+  <script src="/static/js/app.js?v=57"></script>
 </body>
 </html>

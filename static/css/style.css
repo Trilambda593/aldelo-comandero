@@ -1267,7 +1267,7 @@ body {
   border-radius: 4px;
   background: #0080ff;
   border: 1px solid rgba(255, 255, 255, 0.3);
-  color: #ffffff !important;
+  color: #ffffff;
   font-size: 11px;
   font-weight: 700;
   cursor: pointer;
@@ -4691,4 +4691,1320 @@ body {
   .aldelo-kbd-caps { min-width: 78px; }
   .aldelo-kbd-sm { min-width: 68px; }
   .aldelo-kbd-clear { min-width: 68px; }
+}
+
+/* =========================================================================
+   MODO MÓVIL (SMARTPHONE) - ACTIVABLE POR DISPOSITIVO EN OFICINA
+   Cuando NO tiene .mobile-mode, el modo Tablet se mantiene 100% intacto.
+   ========================================================================= */
+.mobile-order-tabs,
+.mob-home-btn,
+.mob-recall-search-btn {
+  display: none;
+}
+
+body.mobile-mode {
+  font-size: 14px;
+}
+
+/* --- TOPBAR GENERAL EN MÓVIL --- */
+body.mobile-mode .pos-topbar {
+  padding: 6px 8px !important;
+  min-height: 46px !important;
+  height: auto !important;
+  gap: 6px !important;
+  flex-wrap: nowrap !important;
+  justify-content: space-between !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+  overflow: visible !important;
+}
+
+body.mobile-mode .pos-title-badge {
+  flex: 1 1 auto !important;
+  min-width: 0 !important;
+  gap: 6px !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .pos-logo {
+  display: none !important;
+}
+
+body.mobile-mode .pos-status-text {
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+  max-width: 100% !important;
+}
+
+body.mobile-mode .pos-topbar > div:last-child {
+  display: flex !important;
+  align-items: center !important;
+  gap: 5px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .mob-home-btn {
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+
+body.mobile-mode .room-tab-btn {
+  padding: 6px 9px !important;
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  flex-shrink: 0 !important;
+}
+
+/* --- PANTALLA INICIO (HOME) --- */
+body.mobile-mode #screen-home .home-container {
+  flex-direction: column !important;
+  padding: 16px 14px !important;
+  justify-content: flex-start !important;
+  align-items: stretch !important;
+  overflow-y: auto !important;
+  gap: 16px !important;
+}
+
+body.mobile-mode .home-left-grid-wrap {
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+body.mobile-mode .home-logo-box {
+  margin-bottom: 14px !important;
+  text-align: center !important;
+}
+
+body.mobile-mode .home-pos-matrix {
+  display: flex !important;
+  flex-direction: column !important;
+  gap: 12px !important;
+  width: 100% !important;
+}
+
+body.mobile-mode .home-pos-matrix .btn-empty,
+body.mobile-mode .home-pos-matrix .pos-btn-empty,
+body.mobile-mode .home-pos-matrix .home-empty-cell,
+body.mobile-mode .home-right-panel {
+  display: none !important;
+}
+
+body.mobile-mode .home-pos-matrix button {
+  width: 100% !important;
+  min-height: 76px !important;
+  height: auto !important;
+  flex-direction: row !important;
+  justify-content: flex-start !important;
+  align-items: center !important;
+  gap: 16px !important;
+  padding: 14px 20px !important;
+  font-size: 20px !important;
+  border-radius: 14px !important;
+}
+
+body.mobile-mode .home-bottom-status-bar {
+  font-size: 11px !important;
+  padding: 4px 10px !important;
+}
+
+/* --- PANTALLAS PIN Y PERSONAS --- */
+body.mobile-mode .pin-screen-container {
+  padding: 12px !important;
+  width: 100% !important;
+  max-width: 360px !important;
+  margin: 0 auto !important;
+}
+
+body.mobile-mode .pin-header {
+  font-size: 19px !important;
+  margin-bottom: 10px !important;
+  text-align: center !important;
+}
+
+body.mobile-mode .keypad-grid {
+  gap: 12px !important;
+  max-width: 280px !important;
+  margin-left: auto !important;
+  margin-right: auto !important;
+}
+
+body.mobile-mode .key-btn {
+  width: 72px !important;
+  height: 72px !important;
+  font-size: 26px !important;
+}
+
+/* --- PANTALLA MESAS --- */
+body.mobile-mode .table-room-tabs {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+  -webkit-overflow-scrolling: touch !important;
+}
+
+body.mobile-mode .table-room-tabs .room-tab-btn {
+  flex: 0 0 auto !important;
+  min-height: 38px !important;
+  padding: 6px 14px !important;
+  font-size: 13px !important;
+}
+
+body.mobile-mode .tables-grid-area {
+  padding: 10px !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+}
+
+body.mobile-mode .tables-layout-canvas {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 10px !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 0 !important;
+  position: static !important;
+  padding-bottom: 24px !important;
+}
+
+body.mobile-mode .tables-layout-canvas .table-btn,
+body.mobile-mode .tables-layout-canvas .table-card,
+body.mobile-mode .tables-layout-canvas button {
+  position: static !important;
+  left: auto !important;
+  top: auto !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  height: 82px !important;
+  min-height: 82px !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+  margin: 0 !important;
+  border-radius: 12px !important;
+  font-size: 14px !important;
+}
+
+/* --- PANTALLA CHEQUES DE MESA (#screen-table-checks) EN MÓVIL --- */
+body.mobile-mode #screen-table-checks.active {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .checks-topbar {
+  flex-direction: column !important;
+  align-items: stretch !important;
+  gap: 8px !important;
+  padding: 8px 10px !important;
+  height: auto !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .checks-table-title {
+  font-size: 18px !important;
+  text-align: center !important;
+}
+
+body.mobile-mode .checks-top-actions {
+  display: flex !important;
+  justify-content: space-between !important;
+  align-items: center !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-mode .chk-action-btn {
+  flex: 1 !important;
+  min-width: 0 !important;
+  padding: 6px 4px !important;
+}
+
+body.mobile-mode .chk-action-btn span {
+  font-size: 11px !important;
+}
+
+body.mobile-mode .chk-check-circle-btn {
+  width: 44px !important;
+  height: 44px !important;
+  flex: 0 0 44px !important;
+  font-size: 20px !important;
+}
+
+body.mobile-mode .checks-cards-container {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  scroll-snap-type: x mandatory !important;
+  -webkit-overflow-scrolling: touch !important;
+  align-items: stretch !important;
+  padding: 10px 12px calc(12px + env(safe-area-inset-bottom, 0px)) 12px !important;
+  gap: 12px !important;
+}
+
+body.mobile-mode .chk-card,
+body.mobile-mode .check-card {
+  flex: 0 0 88vw !important;
+  width: 88vw !important;
+  min-width: 88vw !important;
+  max-width: 360px !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  scroll-snap-align: start !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .chk-receipt-body {
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  padding: 10px 12px !important;
+  font-size: 14px !important;
+}
+
+body.mobile-mode .chk-receipt-items {
+  flex: 1 !important;
+  min-height: 100px !important;
+  max-height: none !important;
+  overflow-y: auto !important;
+}
+
+body.mobile-mode .chk-scroll-nav {
+  display: none !important;
+}
+
+/* --- PANTALLA DE TOMA DE COMANDA (#screen-order) --- */
+body.mobile-mode #screen-order.active {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .mobile-order-tabs {
+  display: grid !important;
+  grid-template-columns: repeat(3, 1fr) !important;
+  gap: 4px !important;
+  padding: 6px 8px !important;
+  background: #0a121d !important;
+  border-bottom: 2px solid #1e334a !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .mob-tab-btn {
+  height: 42px !important;
+  border-radius: 10px !important;
+  border: 1px solid #2b4563 !important;
+  background: #142234 !important;
+  color: #b7cce4 !important;
+  font-size: 13px !important;
+  font-weight: 700 !important;
+  cursor: pointer !important;
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  gap: 4px !important;
+  padding: 0 6px !important;
+}
+
+body.mobile-mode .mob-tab-btn.active {
+  background: linear-gradient(180deg, #1b8a5a 0%, #126943 100%) !important;
+  color: #ffffff !important;
+  border-color: #34d399 !important;
+  box-shadow: 0 2px 8px rgba(16, 185, 129, 0.35) !important;
+}
+
+body.mobile-mode .order-workspace {
+  flex: 1 !important;
+  min-height: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+  overflow: hidden !important;
+}
+
+/* Pestaña 1: MENÚ */
+body.mobile-mode[data-mobile-tab="menu"] .categories-panel {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  height: 54px !important;
+  min-height: 54px !important;
+  max-height: 54px !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 6px 8px !important;
+  gap: 6px !important;
+  border-right: none !important;
+  border-bottom: 2px solid #1e334a !important;
+  background: #0d1724 !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .cat-btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 104px !important;
+  max-width: 170px !important;
+  height: 40px !important;
+  min-height: 40px !important;
+  padding: 4px 12px !important;
+  border-radius: 10px !important;
+  grid-column: auto !important;
+  grid-row: auto !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .cat-btn span {
+  font-size: 12px !important;
+  white-space: nowrap !important;
+  overflow: hidden !important;
+  text-overflow: ellipsis !important;
+}
+
+body.mobile-mode .cat-nav-btn {
+  display: none !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .products-panel,
+body.mobile-mode[data-mobile-tab="menu"] .products-panel.pos-fixed-grid,
+body.mobile-mode[data-mobile-tab="menu"] .products-panel.portrait-flow {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  grid-auto-rows: 68px !important;
+  gap: 8px !important;
+  padding: 10px !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  width: 100% !important;
+  overflow-y: auto !important;
+  align-content: start !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .product-card {
+  grid-column: auto !important;
+  grid-row: auto !important;
+  height: 68px !important;
+  min-height: 68px !important;
+  padding: 6px 8px !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .product-name {
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  font-weight: 700 !important;
+}
+
+body.mobile-mode[data-mobile-tab="menu"] .action-column-panel,
+body.mobile-mode[data-mobile-tab="menu"] .ticket-panel {
+  display: none !important;
+}
+
+/* Pestaña 2: COMANDA (TICKET) */
+body.mobile-mode[data-mobile-tab="ticket"] .categories-panel,
+body.mobile-mode[data-mobile-tab="ticket"] .products-panel,
+body.mobile-mode[data-mobile-tab="ticket"] .action-column-panel {
+  display: none !important;
+}
+
+body.mobile-mode[data-mobile-tab="ticket"] .ticket-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  border-left: none !important;
+}
+
+body.mobile-mode[data-mobile-tab="ticket"] .ticket-items-list {
+  flex: 1 !important;
+  font-size: 15px !important;
+  padding: 10px 12px !important;
+}
+
+body.mobile-mode[data-mobile-tab="ticket"] .ticket-row {
+  padding: 10px 8px !important;
+  margin-bottom: 6px !important;
+  border-radius: 8px !important;
+}
+
+body.mobile-mode[data-mobile-tab="ticket"] .ticket-totals-area {
+  padding: 10px 14px !important;
+}
+
+/* Pestaña 3: OPCIONES (ACCIONES DE LÍNEA) */
+body.mobile-mode[data-mobile-tab="actions"] .categories-panel,
+body.mobile-mode[data-mobile-tab="actions"] .products-panel,
+body.mobile-mode[data-mobile-tab="actions"] .ticket-panel {
+  display: none !important;
+}
+
+body.mobile-mode[data-mobile-tab="actions"] .action-column-panel {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  gap: 10px !important;
+  padding: 14px !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  align-content: start !important;
+  background: #0b131e !important;
+}
+
+body.mobile-mode[data-mobile-tab="actions"] .ac-btn {
+  height: 62px !important;
+  min-height: 62px !important;
+  font-size: 15px !important;
+  font-weight: 700 !important;
+  border-radius: 12px !important;
+  padding: 8px 10px !important;
+  white-space: normal !important;
+}
+
+/* BARRA INFERIOR DE ORDEN EN MÓVIL */
+body.mobile-mode .order-bottom-actions-bar {
+  display: grid !important;
+  grid-template-columns: repeat(5, 1fr) !important;
+  gap: 5px !important;
+  padding: 6px 8px calc(6px + env(safe-area-inset-bottom, 0px)) 8px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  max-height: none !important;
+  overflow: visible !important;
+  flex-shrink: 0 !important;
+  background: #0a121d !important;
+  border-top: 2px solid #1e334a !important;
+}
+
+body.mobile-mode .order-bottom-actions-bar .btn-ord-empty {
+  display: none !important;
+}
+
+body.mobile-mode .order-bottom-actions-bar .btn-ord-act {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+  text-align: center !important;
+  height: 38px !important;
+  min-height: 38px !important;
+  font-size: 11px !important;
+  padding: 2px 3px !important;
+  border-radius: 8px !important;
+  line-height: 1.1 !important;
+}
+
+body.mobile-mode .order-bottom-actions-bar .btn-ord-act[data-ui-btn] {
+  display: none !important;
+}
+
+body.mobile-mode .order-bottom-actions-bar .btn-ord-listo {
+  grid-column: 1 / -1 !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  font-size: 17px !important;
+  font-weight: 800 !important;
+  letter-spacing: 0.5px !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode .order-bottom-status-bar {
+  display: none !important;
+}
+
+/* --- PANTALLA REVISAR ORDEN (RECALL) EN MÓVIL --- */
+body.mobile-mode #screen-recall.active {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .recall-topbar {
+  display: flex !important;
+  flex-direction: column !important;
+  align-items: stretch !important;
+  padding: 8px 10px !important;
+  gap: 6px !important;
+  height: auto !important;
+  min-height: 0 !important;
+  flex-shrink: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .recall-title-text {
+  font-size: 16px !important;
+  font-weight: 800 !important;
+  text-align: left !important;
+  padding: 0 2px !important;
+}
+
+body.mobile-mode .recall-top-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  width: 100% !important;
+}
+
+body.mobile-mode .recall-top-actions .recall-top-btn:first-child {
+  display: none !important;
+}
+
+body.mobile-mode .recall-top-btn {
+  flex: 1 !important;
+  min-width: 0 !important;
+  width: auto !important;
+  height: 46px !important;
+  min-height: 46px !important;
+  padding: 4px 6px !important;
+  gap: 3px !important;
+  flex-direction: row !important;
+  justify-content: center !important;
+  align-items: center !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode .recall-top-btn svg {
+  width: 18px !important;
+  height: 18px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .recall-top-btn span {
+  font-size: 11px !important;
+  line-height: 1.1 !important;
+  text-align: left !important;
+}
+
+body.mobile-mode .mob-recall-search-btn {
+  display: flex !important;
+}
+
+body.mobile-mode .recall-close-btn {
+  flex: 0 0 46px !important;
+  width: 46px !important;
+  height: 46px !important;
+  font-size: 22px !important;
+}
+
+body.mobile-mode .recall-screen-layout {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+  gap: 0 !important;
+}
+
+body.mobile-mode .recall-left-tabs {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  min-width: 100% !important;
+  max-width: 100% !important;
+  height: auto !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  padding: 6px 8px !important;
+  gap: 6px !important;
+  flex: 0 0 auto !important;
+  border-right: none !important;
+  border-bottom: 2px solid #1e334a !important;
+  background: #0c1522 !important;
+}
+
+body.mobile-mode .recall-tab-btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 82px !important;
+  height: 48px !important;
+  min-height: 48px !important;
+  padding: 4px 10px !important;
+  flex-direction: row !important;
+  gap: 6px !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode .recall-tab-btn .recall-icon-box,
+body.mobile-mode .recall-tab-btn .recall-icon-box svg,
+body.mobile-mode .recall-tab-btn .recall-icon-box img {
+  width: 22px !important;
+  height: 22px !important;
+}
+
+body.mobile-mode .recall-tab-btn span {
+  font-size: 12px !important;
+  white-space: nowrap !important;
+}
+
+body.mobile-mode .recall-center-area {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  overflow: hidden !important;
+  padding: 0 !important;
+}
+
+body.mobile-mode .recall-orders-banner {
+  padding: 6px 10px !important;
+  font-size: 13px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .recall-cards-grid {
+  display: grid !important;
+  grid-template-columns: 1fr !important;
+  gap: 8px !important;
+  padding: 8px 10px !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  overflow-y: auto !important;
+  align-content: start !important;
+}
+
+body.mobile-mode .recall-order-card {
+  width: 100% !important;
+  min-height: 68px !important;
+  padding: 10px 12px !important;
+  border-radius: 10px !important;
+  font-size: 14px !important;
+}
+
+body.mobile-mode .recall-bottom-bar {
+  display: flex !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 6px 12px calc(6px + env(safe-area-inset-bottom, 0px)) 12px !important;
+  height: auto !important;
+  min-height: 42px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .recall-bot-icon-btn {
+  display: none !important;
+}
+
+body.mobile-mode .recall-total-box {
+  width: 100% !important;
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  padding: 4px 8px !important;
+}
+
+body.mobile-mode .recall-count-title {
+  font-size: 12px !important;
+}
+
+body.mobile-mode .recall-count-number {
+  font-size: 18px !important;
+}
+
+/* Panel de búsqueda rápida en móvil: oculto por defecto, se despliega al tocar 🔍 Buscar */
+body.mobile-mode #screen-recall .recall-search-panel {
+  display: none !important;
+}
+
+body.mobile-mode #screen-recall.mob-search-open .recall-center-area {
+  display: none !important;
+}
+
+body.mobile-mode #screen-recall.mob-search-open .recall-search-panel {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  border-left: none !important;
+  border-top: none !important;
+  padding: 12px !important;
+  overflow-y: auto !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode #screen-recall.mob-search-open .recall-keypad-grid {
+  gap: 8px !important;
+  max-width: 340px !important;
+  margin: 0 auto !important;
+  width: 100% !important;
+}
+
+body.mobile-mode #screen-recall.mob-search-open .recall-key-btn {
+  height: 58px !important;
+  font-size: 22px !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode #screen-recall.mob-search-open .recall-mode-btn {
+  font-size: 11px !important;
+  line-height: 1.15 !important;
+}
+
+/* --- PANTALLA ORDEN REVISADA (#screen-order-revisada) EN MÓVIL --- */
+body.mobile-mode #screen-order-revisada.active {
+  display: flex !important;
+  flex-direction: column !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .rev-topbar {
+  padding: 8px 12px !important;
+  height: auto !important;
+  min-height: 52px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .rev-title-text {
+  font-size: 17px !important;
+}
+
+body.mobile-mode .rev-close-circle-btn {
+  width: 44px !important;
+  height: 44px !important;
+  font-size: 22px !important;
+}
+
+body.mobile-mode .rev-workspace {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  padding: 8px !important;
+  gap: 8px !important;
+  overflow: hidden !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .rev-center-ticket-wrap {
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  padding: 0 !important;
+}
+
+body.mobile-mode .rev-ticket-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  min-height: 0 !important;
+  border-radius: 10px !important;
+}
+
+body.mobile-mode .rev-nav-arrows {
+  display: none !important;
+}
+
+body.mobile-mode .rev-side-actions,
+body.mobile-mode .rev-right-actions {
+  display: flex !important;
+  flex-direction: row !important;
+  justify-content: stretch !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  gap: 10px !important;
+  padding: 0 0 env(safe-area-inset-bottom, 0px) 0 !important;
+}
+
+body.mobile-mode .rev-action-btn {
+  flex: 1 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 56px !important;
+  min-height: 56px !important;
+  flex-direction: row !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px !important;
+  border-radius: 12px !important;
+  font-size: 15px !important;
+}
+
+body.mobile-mode .rev-action-btn .rev-icon-box svg {
+  width: 24px !important;
+  height: 24px !important;
+}
+
+/* --- PANTALLA OFICINA (BACK OFFICE) EN MÓVIL --- */
+body.mobile-mode #screen-backoffice .bo-window {
+  width: 100% !important;
+  height: 100dvh !important;
+  max-width: 100% !important;
+  max-height: 100dvh !important;
+  border-radius: 0 !important;
+}
+
+body.mobile-mode .bo-titlebar {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  padding: 8px 10px !important;
+}
+
+body.mobile-mode .bo-tabs-row {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  overflow-x: auto !important;
+  -webkit-overflow-scrolling: touch !important;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+}
+
+body.mobile-mode .bo-tab-pill {
+  flex: 0 0 auto !important;
+  white-space: nowrap !important;
+  font-size: 12px !important;
+  padding: 6px 10px !important;
+}
+
+body.mobile-mode .bo-card-body {
+  padding: 10px !important;
+  overflow-y: auto !important;
+}
+
+body.mobile-mode .bo-grid-row {
+  grid-template-columns: 1fr !important;
+  gap: 6px !important;
+}
+
+body.mobile-mode .bo-grid-header {
+  display: none !important;
+}
+
+/* --- MODALES EN MÓVIL (MODIFICADORES, CONSTRUCTOR, DIVIDIR, COMBINAR, REDUCIR, DESCUENTOS) --- */
+body.mobile-mode .aldelo-modsel-overlay {
+  display: none;
+  flex-direction: column !important;
+  position: fixed !important;
+  inset: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .aldelo-modsel-overlay.active {
+  display: flex !important;
+}
+
+body.mobile-mode .modsel-topbar {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: space-between !important;
+  gap: 6px !important;
+  padding: 6px 8px !important;
+  height: auto !important;
+  min-height: 54px !important;
+  flex-shrink: 0 !important;
+  width: 100% !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .modsel-title-box {
+  width: auto !important;
+  min-width: 0 !important;
+  max-width: 120px !important;
+  height: auto !important;
+  padding: 4px 6px !important;
+  font-size: 12px !important;
+  line-height: 1.15 !important;
+  flex-shrink: 1 !important;
+}
+
+body.mobile-mode .modsel-top-actions {
+  display: flex !important;
+  flex-wrap: nowrap !important;
+  align-items: center !important;
+  justify-content: flex-end !important;
+  gap: 5px !important;
+  flex: 1 !important;
+  min-width: 0 !important;
+}
+
+body.mobile-mode .modsel-top-btn {
+  width: auto !important;
+  min-width: 48px !important;
+  height: 46px !important;
+  padding: 3px 6px !important;
+  font-size: 10px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .modsel-top-btn-sm {
+  min-width: 54px !important;
+  font-size: 10px !important;
+  line-height: 1.05 !important;
+}
+
+body.mobile-mode .modsel-top-btn-ok {
+  width: 50px !important;
+  min-width: 50px !important;
+  height: 46px !important;
+}
+
+body.mobile-mode .modsel-ok-circle {
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 20px !important;
+}
+
+/* Constructor de modificadores (#modal-mod-builder) en vertical móvil */
+body.mobile-mode .modbuilder-body {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 8px !important;
+  gap: 8px !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .modbuilder-tabs-col {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  -webkit-overflow-scrolling: touch !important;
+  gap: 6px !important;
+  padding: 2px 0 4px 0 !important;
+}
+
+body.mobile-mode .modbuilder-tab-btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 112px !important;
+  height: 44px !important;
+  min-height: 44px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+
+body.mobile-mode .modbuilder-center-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  grid-auto-rows: minmax(56px, auto) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .modbuilder-opt-btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 56px !important;
+  padding: 8px 6px !important;
+  font-size: 13px !important;
+  line-height: 1.2 !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+
+body.mobile-mode .modbuilder-right-col {
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  margin-top: 4px !important;
+}
+
+body.mobile-mode .modbuilder-selected-list {
+  min-height: 90px !important;
+  max-height: 170px !important;
+}
+
+/* Selector de modificadores (#modal-modifier-selector) en vertical móvil */
+body.mobile-mode .modsel-body {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  overflow-y: auto !important;
+  overflow-x: hidden !important;
+  padding: 8px !important;
+  gap: 8px !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .modsel-alpha-col {
+  display: flex !important;
+  flex-direction: row !important;
+  align-items: center !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  overflow-x: auto !important;
+  overflow-y: hidden !important;
+  gap: 4px !important;
+  padding: 2px 0 !important;
+}
+
+body.mobile-mode .modsel-alpha-all {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 58px !important;
+  height: 34px !important;
+  margin-bottom: 0 !important;
+  font-size: 12px !important;
+}
+
+body.mobile-mode .modsel-alpha-grid {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  gap: 4px !important;
+}
+
+body.mobile-mode .modsel-alpha-btn {
+  flex: 0 0 34px !important;
+  width: 34px !important;
+  height: 34px !important;
+  font-size: 13px !important;
+}
+
+body.mobile-mode .modsel-actions-col {
+  display: flex !important;
+  flex-direction: row !important;
+  flex-wrap: nowrap !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  overflow-x: auto !important;
+  gap: 6px !important;
+  padding: 2px 0 !important;
+}
+
+body.mobile-mode .modsel-act-btn {
+  flex: 0 0 auto !important;
+  width: auto !important;
+  min-width: 82px !important;
+  height: 40px !important;
+  padding: 4px 10px !important;
+  font-size: 12px !important;
+}
+
+body.mobile-mode .modsel-center-grid {
+  display: grid !important;
+  grid-template-columns: repeat(2, 1fr) !important;
+  grid-auto-rows: minmax(56px, auto) !important;
+  gap: 8px !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  overflow: visible !important;
+  padding: 0 !important;
+  box-sizing: border-box !important;
+}
+
+body.mobile-mode .modsel-mod-btn {
+  width: 100% !important;
+  min-width: 0 !important;
+  height: auto !important;
+  min-height: 56px !important;
+  padding: 8px 6px !important;
+  font-size: 13px !important;
+  white-space: normal !important;
+  word-break: break-word !important;
+}
+
+body.mobile-mode .modsel-left-col,
+body.mobile-mode .modsel-right-col {
+  width: 100% !important;
+  max-width: 100% !important;
+  min-width: 0 !important;
+  flex: 0 0 auto !important;
+}
+
+body.mobile-mode .split-topbar {
+  flex-wrap: wrap !important;
+  gap: 6px !important;
+  padding: 8px !important;
+  height: auto !important;
+}
+
+body.mobile-mode .split-checks-row {
+  flex-direction: column !important;
+  overflow-y: auto !important;
+  padding: 8px !important;
+}
+
+body.mobile-mode .aldelo-disc-grid,
+body.mobile-mode .aldelo-orderinfo-grid {
+  grid-template-columns: 1fr !important;
+  gap: 10px !important;
+}
+
+/* Reducir artículos existentes (#modal-reduce-items) en vertical móvil */
+body.mobile-mode #modal-reduce-items {
+  padding: 0 !important;
+}
+
+body.mobile-mode .reduce-modal-card {
+  width: 100% !important;
+  max-width: 100% !important;
+  height: 100% !important;
+  max-height: 100dvh !important;
+  border-radius: 0 !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+body.mobile-mode .reduce-modal-header {
+  padding: 10px 12px !important;
+  flex-shrink: 0 !important;
+}
+
+body.mobile-mode .reduce-modal-title {
+  font-size: 17px !important;
+}
+
+body.mobile-mode .reduce-modal-body {
+  display: flex !important;
+  flex-direction: column !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  padding: 10px !important;
+  gap: 10px !important;
+  overflow: hidden !important;
+}
+
+body.mobile-mode .reduce-center-list-wrap {
+  order: 1 !important;
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  max-width: 100% !important;
+  display: flex !important;
+  flex-direction: column !important;
+}
+
+body.mobile-mode .reduce-white-list {
+  flex: 1 !important;
+  min-height: 0 !important;
+  width: 100% !important;
+  height: 100% !important;
+  font-size: 15px !important;
+  padding: 8px !important;
+  overflow-y: auto !important;
+}
+
+body.mobile-mode .reduce-white-list > div {
+  padding: 12px 10px !important;
+  font-size: 15px !important;
+  border-bottom: 1px solid #e0e0e0 !important;
+}
+
+body.mobile-mode .reduce-left-actions {
+  order: 2 !important;
+  display: flex !important;
+  flex-direction: row !important;
+  width: 100% !important;
+  min-width: 0 !important;
+  max-width: 100% !important;
+  flex: 0 0 auto !important;
+  gap: 10px !important;
+  padding: 0 0 env(safe-area-inset-bottom, 0px) 0 !important;
+}
+
+body.mobile-mode .reduce-act-btn {
+  flex: 1 !important;
+  width: auto !important;
+  min-width: 0 !important;
+  height: 64px !important;
+  min-height: 64px !important;
+  flex-direction: row !important;
+  justify-content: center !important;
+  align-items: center !important;
+  gap: 8px !important;
+  padding: 8px 10px !important;
+  font-size: 14px !important;
+  border-radius: 12px !important;
+}
+
+body.mobile-mode .reduce-right-nav {
+  display: none !important;
+}
+
+body.mobile-mode .aldelo-loss-btn-row {
+  flex-direction: column !important;
+  width: 100% !important;
+  max-width: 320px !important;
+  gap: 12px !important;
+}
+
+body.mobile-mode .aldelo-loss-btn {
+  width: 100% !important;
+  height: 62px !important;
+  font-size: 18px !important;
+}
+
+body.mobile-mode .notify-modal-card {
+  width: 94% !important;
+  max-width: 380px !important;
 }

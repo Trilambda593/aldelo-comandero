@@ -40,12 +40,63 @@ const app = {
   recallSearchMode: "account", // "account" | "order"
   allRecallOrders: [],
   currentRevisadaOrder: null,
+
+  // Mobile Mode state (per-device via localStorage, toggled in Oficina)
+  mobileMode: false,
+  mobileOrderTab: "menu", // "menu" | "ticket" | "actions"
   
   init() {
+    this.mobileMode = (localStorage.getItem('aldelo_mobile_mode') === '1');
+    this.applyMobileMode();
     this.updateClock();
     setInterval(() => this.updateClock(), 1000);
     this.checkNetworkInfo();
     this.setupKeyboard();
+  },
+
+  applyMobileMode() {
+    document.body.classList.toggle('mobile-mode', !!this.mobileMode);
+    document.body.dataset.mobileTab = this.mobileOrderTab || 'menu';
+    const chk = document.getElementById('bo-mobile-mode-chk');
+    if (chk) chk.checked = !!this.mobileMode;
+    const lbl = document.getElementById('bo-mobile-mode-label');
+    if (lbl) {
+      lbl.textContent = this.mobileMode ? 'ACTIVADO' : 'Desactivado';
+      lbl.style.color = this.mobileMode ? '#00e676' : '#a0b5d0';
+    }
+  },
+
+  toggleMobileModeFromBo(enabled) {
+    this.mobileMode = !!enabled;
+    localStorage.setItem('aldelo_mobile_mode', this.mobileMode ? '1' : '0');
+    this.applyMobileMode();
+    this.showToast(
+      this.mobileMode
+        ? '📱 Modo Móvil ACTIVADO en este dispositivo'
+        : '💻 Modo Tablet restaurado en este dispositivo'
+    );
+  },
+
+  setMobileOrderTab(tab) {
+    const valid = ['menu', 'ticket', 'actions'];
+    const next = valid.includes(tab) ? tab : 'menu';
+    this.mobileOrderTab = next;
+    document.body.dataset.mobileTab = next;
+    ['menu', 'ticket', 'actions'].forEach(t => {
+      const btn = document.getElementById(`mob-tab-${t}`);
+      if (btn) btn.classList.toggle('active', t === next);
+    });
+  },
+
+  toggleMobileRecallSearch(forceState) {
+    const screen = document.getElementById('screen-recall');
+    if (!screen) return;
+    const isOpen = (typeof forceState === 'boolean')
+      ? forceState
+      : !screen.classList.contains('mob-search-open');
+    screen.classList.toggle('mob-search-open', isOpen);
+    const btn = document.getElementById('mob-recall-search-btn');
+    if (btn) btn.classList.toggle('active-top', isOpen);
   },
 
   setupKeyboard() {
@@ -192,6 +243,7 @@ const app = {
       const chk = document.getElementById(`bo-ui-${key}`);
       if (chk) chk.checked = !!this.uiButtons[key];
     });
+    this.applyMobileMode();
   },
 
   setBoUiButtonsPreset(preset) {
@@ -734,6 +786,7 @@ const app = {
   },
 
   closeRecallScreen() {
+    this.toggleMobileRecallSearch(false);
     if (this.selectedTable) {
       this.showScreen('screen-tables');
     } else {
@@ -1034,6 +1087,7 @@ const app = {
   },
 
   async recallSearchSubmit() {
+    this.toggleMobileRecallSearch(false);
     if (!this.recallSearchText) {
       await this.loadRecallOrders();
       return;
@@ -1102,6 +1156,7 @@ const app = {
 
       this.updateCustomerNameDisplay();
       this.updateTicket();
+      this.setMobileOrderTab('menu');
       await this.loadMenuGroups();
       await this.loadMenuItems(this.activeMenuGroupId);
       this.showScreen('screen-order');
@@ -1545,11 +1600,27 @@ const app = {
     }
 
     this.updateTicket();
+    this.setMobileOrderTab('menu');
     document.getElementById('order-screen-table-status').textContent = `Mesa ${this.selectedTable.number}`;
 
     await this.loadMenuGroups();
     await this.loadMenuItems(this.activeMenuGroupId);
     this.showScreen('screen-order');
+  },
+
+  getContrastTextColor(hexColor) {
+    if (!hexColor || typeof hexColor !== 'string') return '#ffffff';
+    let hex = hexColor.trim().replace('#', '');
+    if (hex.length === 3) {
+      hex = hex.split('').map(c => c + c).join('');
+    }
+    if (hex.length !== 6) return '#ffffff';
+    const r = parseInt(hex.slice(0, 2), 16);
+    const g = parseInt(hex.slice(2, 4), 16);
+    const b = parseInt(hex.slice(4, 6), 16);
+    if (isNaN(r) || isNaN(g) || isNaN(b)) return '#ffffff';
+    const lum = (0.299 * r + 0.587 * g + 0.114 * b);
+    return lum >= 145 ? '#111111' : '#ffffff';
   },
 
   async loadMenuGroups() {
@@ -1598,23 +1669,32 @@ const app = {
       if (g.color && g.color.toLowerCase() !== '#fde1aa' && g.color !== 'transparent') {
         catColor = g.color;
       }
+      const catTextColor = this.getContrastTextColor(catColor);
       btn.dataset.color = catColor;
+      btn.dataset.textColor = catTextColor;
       if (!isActive) {
         btn.style.backgroundColor = catColor;
+        btn.style.color = catTextColor;
+        btn.style.textShadow = (catTextColor === '#111111') ? 'none' : '';
       }
   
       btn.innerHTML = `
         ${g.image ? `<img src="${g.image}" alt="" onerror="this.remove()">` : ''}
-        <span>${g.name}</span>
+        <span style="color: inherit;">${g.name}</span>
       `;
       btn.onclick = () => {
         this.activeMenuGroupId = g.id;
         document.querySelectorAll('.cat-btn').forEach(b => {
           b.classList.remove('active');
           b.style.backgroundColor = b.dataset.color || '#0080ff';
+          const tc = b.dataset.textColor || '#ffffff';
+          b.style.color = tc;
+          b.style.textShadow = (tc === '#111111') ? 'none' : '';
         });
         btn.classList.add('active');
         btn.style.backgroundColor = ''; // Aplica el verde brillante oficial .cat-btn.active
+        btn.style.color = '#ffffff';
+        btn.style.textShadow = '';
         this.loadMenuItems(g.id);
       };
       panel.appendChild(btn);
@@ -1671,12 +1751,9 @@ const app = {
         card.className = 'product-card';
         if (item.button_color && item.button_color !== '#e7e7d4' && item.button_color !== '#ffffff') {
           card.style.backgroundColor = item.button_color;
-          const r = parseInt(item.button_color.slice(1, 3), 16) || 0;
-          const g = parseInt(item.button_color.slice(3, 5), 16) || 0;
-          const b = parseInt(item.button_color.slice(5, 7), 16) || 0;
-          const lum = (0.299 * r + 0.587 * g + 0.114 * b);
-          const txtColor = (lum < 125) ? '#ffffff' : '#000000';
+          const txtColor = this.getContrastTextColor(item.button_color);
           card.style.color = txtColor;
+          card.style.textShadow = (txtColor === '#111111') ? 'none' : '';
         }
         card.innerHTML = `
           ${item.image ? `<img src="${item.image}" alt="${item.name}" onerror="this.style.display='none'">` : ''}
@@ -1707,12 +1784,9 @@ const app = {
         // Color de botón exacto de la base de datos de Aldelo
         if (item.button_color && item.button_color !== '#e7e7d4' && item.button_color !== '#ffffff') {
           card.style.backgroundColor = item.button_color;
-          const r = parseInt(item.button_color.slice(1, 3), 16) || 0;
-          const g = parseInt(item.button_color.slice(3, 5), 16) || 0;
-          const b = parseInt(item.button_color.slice(5, 7), 16) || 0;
-          const lum = (0.299 * r + 0.587 * g + 0.114 * b);
-          const txtColor = (lum < 125) ? '#ffffff' : '#000000';
+          const txtColor = this.getContrastTextColor(item.button_color);
           card.style.color = txtColor;
+          card.style.textShadow = (txtColor === '#111111') ? 'none' : '';
         }
 
         card.innerHTML = `
@@ -2112,6 +2186,11 @@ const app = {
     list.innerHTML = "";
 
     const activeItems = this.orderItems.filter(it => !it.cancelled);
+    const mobCountEl = document.getElementById('mob-tab-count');
+    if (mobCountEl) {
+      const totalQty = activeItems.reduce((sum, it) => sum + Number(it.quantity || 1), 0);
+      mobCountEl.textContent = String(totalQty);
+    }
 
     if (this.orderItems.length === 0) {
       list.innerHTML = `
@@ -3273,6 +3352,7 @@ const app = {
     }
     this.setPendingQuantity(q);
     this.closeQuantityModal();
+    if (this.mobileMode) this.setMobileOrderTab('menu');
     this.showToast(`Cantidad: ${q}x — Seleccione el producto`);
   },
 
