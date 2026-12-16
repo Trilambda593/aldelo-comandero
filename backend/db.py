@@ -35,25 +35,71 @@ if os.path.exists(STATIC_IMG_DIR):
                 key = os.path.splitext(f)[0].lower().strip()
                 IMG_LOOKUP[key] = f"{IMG_BASE_URL}/{rel}"
 
-def get_aldelo_registry_database_path() -> Optional[str]:
-    """Reads the active database path directly from Aldelo Windows Registry in HKCU or HKLM:"""
+def _iter_aldelo_registry_values(value_name: str):
+    """
+    Yields values for `value_name` from Aldelo's Windows Registry across:
+      1. HKEY_CURRENT_USER (interactive user)
+      2. HKEY_USERS\\<real user SID> (CRITICAL when running as Windows SYSTEM service!)
+      3. HKEY_LOCAL_MACHINE
+    """
     subkeys = [
         r"Software\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
         r"Software\VB and VBA Program Settings\Aldelo For Restaurants\3",
         r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
         r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\3"
     ]
-    roots = [winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE]
-    for root in roots:
-        for subkey in subkeys:
-            try:
-                key = winreg.OpenKey(root, subkey)
-                val, _ = winreg.QueryValueEx(key, "Data Source")
-                winreg.CloseKey(key)
-                if val and os.path.exists(str(val).strip()):
-                    return str(val).strip()
-            except Exception:
-                pass
+
+    # 1. HKCU
+    for subkey in subkeys:
+        try:
+            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey)
+            val, _ = winreg.QueryValueEx(key, value_name)
+            winreg.CloseKey(key)
+            if val is not None and str(val).strip() != "":
+                yield val
+        except Exception:
+            pass
+
+    # 2. HKEY_USERS (detects active Aldelo DB/Station of logged-in user even when service runs as SYSTEM)
+    try:
+        idx = 0
+        while True:
+            sid = winreg.EnumKey(winreg.HKEY_USERS, idx)
+            idx += 1
+            if sid.endswith("_Classes") or sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
+                continue
+            for subkey in subkeys[:2]:
+                try:
+                    key = winreg.OpenKey(winreg.HKEY_USERS, f"{sid}\\{subkey}")
+                    val, _ = winreg.QueryValueEx(key, value_name)
+                    winreg.CloseKey(key)
+                    if val is not None and str(val).strip() != "":
+                        yield val
+                except Exception:
+                    pass
+    except OSError:
+        pass
+    except Exception:
+        pass
+
+    # 3. HKLM
+    for subkey in subkeys:
+        try:
+            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey)
+            val, _ = winreg.QueryValueEx(key, value_name)
+            winreg.CloseKey(key)
+            if val is not None and str(val).strip() != "":
+                yield val
+        except Exception:
+            pass
+
+
+def get_aldelo_registry_database_path() -> Optional[str]:
+    """Reads the active database path directly from Aldelo Windows Registry (HKCU, HKEY_USERS, or HKLM)."""
+    for val in _iter_aldelo_registry_values("Data Source"):
+        p = str(val).strip()
+        if p and os.path.exists(p):
+            return p
     return None
 
 def get_database_path() -> str:
@@ -82,24 +128,12 @@ def get_database_path() -> str:
     return DEFAULT_MDB_PATH
 
 def get_aldelo_registry_station_id() -> Optional[int]:
-    """Reads the active Station ID directly from Aldelo Windows Registry in HKCU or HKLM."""
-    subkeys = [
-        r"Software\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
-        r"Software\VB and VBA Program Settings\Aldelo For Restaurants\3",
-        r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
-        r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\3"
-    ]
-    roots = [winreg.HKEY_CURRENT_USER, winreg.HKEY_LOCAL_MACHINE]
-    for root in roots:
-        for subkey in subkeys:
-            try:
-                key = winreg.OpenKey(root, subkey)
-                val, _ = winreg.QueryValueEx(key, "Station ID")
-                winreg.CloseKey(key)
-                if val is not None and str(val).strip() != "":
-                    return int(str(val).strip())
-            except Exception:
-                pass
+    """Reads the active Station ID directly from Aldelo Windows Registry (HKCU, HKEY_USERS, or HKLM)."""
+    for val in _iter_aldelo_registry_values("Station ID"):
+        try:
+            return int(str(val).strip())
+        except Exception:
+            pass
     return None
 
 def get_station_id() -> int:

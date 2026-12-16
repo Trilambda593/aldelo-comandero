@@ -129,27 +129,75 @@ def main():
         input(" Presione Enter para salir...")
         return
 
-    # 3. Configurar config.json
+    # 3. Configurar config.json (detectando la base activa de Aldelo en el Registro)
     print(" [3/7] Configurando base de datos y ajustes en config.json...")
     target_config = os.path.join(target_dir, "config.json")
     db_default = r"C:\Users\echoe\Videos\21 gramos nullomati\21 GRAMOS BUIJO.mdb"
-    
+
+    # Intentar detectar la base activa en el Registro de Windows (HKCU y HKEY_USERS)
+    detected_db = None
+    try:
+        import winreg
+        subkeys = [
+            r"Software\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
+            r"Software\VB and VBA Program Settings\Aldelo For Restaurants\3"
+        ]
+        for sub in subkeys:
+            try:
+                k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub)
+                val, _ = winreg.QueryValueEx(k, "Data Source")
+                winreg.CloseKey(k)
+                if val and os.path.exists(str(val).strip()):
+                    detected_db = str(val).strip()
+                    break
+            except Exception:
+                pass
+        if not detected_db:
+            idx = 0
+            while True:
+                try:
+                    sid = winreg.EnumKey(winreg.HKEY_USERS, idx)
+                    idx += 1
+                    if sid.endswith("_Classes") or sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
+                        continue
+                    for sub in subkeys:
+                        try:
+                            k = winreg.OpenKey(winreg.HKEY_USERS, f"{sid}\\{sub}")
+                            val, _ = winreg.QueryValueEx(k, "Data Source")
+                            winreg.CloseKey(k)
+                            if val and os.path.exists(str(val).strip()):
+                                detected_db = str(val).strip()
+                                break
+                        except Exception:
+                            pass
+                    if detected_db:
+                        break
+                except OSError:
+                    break
+    except Exception:
+        pass
+
     cfg = {
-        "database_path": db_default,
+        "database_path": detected_db or db_default,
         "auto_registry": True,
         "station_id": 5,
         "port": 8000
     }
 
-    # Preservar si ya existe
+    # Preservar otros ajustes (ej. ui_buttons) si ya existe config.json
     source_config = os.path.join(base_script, "config.json")
-    if os.path.exists(source_config):
-        try:
-            with open(source_config, "r", encoding="utf-8") as f:
-                loaded = json.load(f)
-                cfg.update(loaded)
-        except Exception:
-            pass
+    for cfg_src in (source_config, target_config):
+        if os.path.exists(cfg_src):
+            try:
+                with open(cfg_src, "r", encoding="utf-8") as f:
+                    loaded = json.load(f)
+                    cfg.update(loaded)
+            except Exception:
+                pass
+
+    # Siempre priorizar la base activa detectada en el Registro de Aldelo
+    if detected_db:
+        cfg["database_path"] = detected_db
 
     with open(target_config, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
@@ -205,8 +253,8 @@ def main():
     $Shortcut.Description = 'Aldelo Comandero Movil - Servidor Bridge'
     $Shortcut.Save()
     
-    $CommonDesktop = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::CommonDesktop)
-    if (Test-Path $CommonDesktop) {{
+    $CommonDesktop = [System.Environment]::GetFolderPath([System.Environment+SpecialFolder]::CommonDesktopDirectory)
+    if ($CommonDesktop -and (Test-Path $CommonDesktop)) {{
         $ShortcutPublic = $WshShell.CreateShortcut("$CommonDesktop\\Aldelo Comandero Servidor.lnk")
         $ShortcutPublic.TargetPath = '{target_exe}'
         $ShortcutPublic.WorkingDirectory = '{target_dir}'
