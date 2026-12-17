@@ -35,96 +35,236 @@ if os.path.exists(STATIC_IMG_DIR):
                 key = os.path.splitext(f)[0].lower().strip()
                 IMG_LOOKUP[key] = f"{IMG_BASE_URL}/{rel}"
 
-def _iter_aldelo_registry_values(value_name: str):
-    """
-    Yields values for `value_name` from Aldelo's Windows Registry across:
-      1. HKEY_CURRENT_USER (interactive user)
-      2. HKEY_USERS\\<real user SID> (CRITICAL when running as Windows SYSTEM service!)
-      3. HKEY_LOCAL_MACHINE
-    """
-    subkeys = [
-        r"Software\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
-        r"Software\VB and VBA Program Settings\Aldelo For Restaurants\3",
-        r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
-        r"SOFTWARE\WOW6432Node\VB and VBA Program Settings\Aldelo For Restaurants\3"
-    ]
+def _is_demo_db_path(path: str) -> bool:
+    p = (path or "").strip().lower().replace("/", "\\")
+    if not p:
+        return True
+    name = os.path.basename(p)
+    return name == "adresdemo.mdb" or "\\samples\\" in p
 
-    # 1. HKCU
-    for subkey in subkeys:
-        try:
-            key = winreg.OpenKey(winreg.HKEY_CURRENT_USER, subkey)
-            val, _ = winreg.QueryValueEx(key, value_name)
-            winreg.CloseKey(key)
-            if val is not None and str(val).strip() != "":
-                yield val
-        except Exception:
-            pass
 
-    # 2. HKEY_USERS (detects active Aldelo DB/Station of logged-in user even when service runs as SYSTEM)
+def _has_active_ldb(mdb_path: str) -> bool:
     try:
-        idx = 0
-        while True:
-            sid = winreg.EnumKey(winreg.HKEY_USERS, idx)
-            idx += 1
-            if sid.endswith("_Classes") or sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
-                continue
-            for subkey in subkeys[:2]:
+        base, _ = os.path.splitext(mdb_path)
+        return os.path.exists(base + ".ldb") or os.path.exists(base + ".LDB")
+    except Exception:
+        return False
+
+
+def _extract_mdb_path(raw_val: Any) -> Optional[str]:
+    if raw_val is None:
+        return None
+    s = str(raw_val).strip().strip('"').strip("'")
+    if not s:
+        return None
+    if "data source=" in s.lower():
+        for part in s.split(";"):
+            if part.strip().lower().startswith("data source="):
+                s = part.split("=", 1)[1].strip().strip('"').strip("'")
+                break
+    return s if s else None
+
+
+def _enum_registry_subkeys(root_hive, base_path: str, access_flags: int):
+    """Yields base_path itself plus all immediate child subkeys under base_path."""
+    yield base_path
+    try:
+        with winreg.OpenKey(root_hive, base_path, 0, access_flags) as parent:
+            idx = 0
+            while True:
                 try:
-                    key = winreg.OpenKey(winreg.HKEY_USERS, f"{sid}\\{subkey}")
-                    val, _ = winreg.QueryValueEx(key, value_name)
-                    winreg.CloseKey(key)
-                    if val is not None and str(val).strip() != "":
-                        yield val
-                except Exception:
-                    pass
-    except OSError:
-        pass
+                    child = winreg.EnumKey(parent, idx)
+                    idx += 1
+                    yield f"{base_path}\\{child}"
+                except OSError:
+                    break
     except Exception:
         pass
 
-    # 3. HKLM
-    for subkey in subkeys:
+
+def _iter_aldelo_registry_values(value_name: str):
+    """
+    Yields values for `value_name` from Aldelo's Windows Registry across ALL versions and views:
+      1. HKEY_CURRENT_USER (interactive user)
+      2. HKEY_USERS\\<real user SID> (CRITICAL when running as Windows SYSTEM service!)
+      3. HKEY_USERS\\<SID>_Classes\\VirtualStore\\MACHINE\\SOFTWARE\\... (UAC Virtualization)
+      4. HKEY_LOCAL_MACHINE (both 32-bit WOW64_32KEY and 64-bit WOW64_64KEY views)
+    Enumerates ALL subkeys under Aldelo For Restaurants / Aldelo (Version 3, 3.8, 4, etc.).
+    """
+    base_roots = [
+        r"Software\VB and VBA Program Settings\Aldelo For Restaurants",
+        r"Software\VB and VBA Program Settings\Aldelo",
+        r"Software\Aldelo\Aldelo For Restaurants",
+    ]
+    seen = set()
+
+    def _query_key(root_hive, key_path: str, flags: int):
         try:
-            key = winreg.OpenKey(winreg.HKEY_LOCAL_MACHINE, subkey)
-            val, _ = winreg.QueryValueEx(key, value_name)
-            winreg.CloseKey(key)
-            if val is not None and str(val).strip() != "":
-                yield val
+            with winreg.OpenKey(root_hive, key_path, 0, flags) as k:
+                val, _ = winreg.QueryValueEx(k, value_name)
+                if val is not None and str(val).strip() != "":
+                    return val
         except Exception:
             pass
+        return None
+
+    def _scan_hive_bases(root_hive, prefix: str, flags: int):
+        for base in base_roots:
+            full_base = f"{prefix}\\{base}" if prefix else base
+            for sub in _enum_registry_subkeys(root_hive, full_base, flags):
+                val = _query_key(root_hive, sub, flags)
+                if val is not None:
+                    key_id = (str(val).strip().lower(),)
+                    if key_id not in seen:
+                        seen.add(key_id)
+                        yield val
+
+    views = [
+        winreg.KEY_READ | winreg.KEY_WOW64_32KEY,
+        winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+    ]
+
+    # 1. HKEY_CURRENT_USER
+    for fl in views:
+        yield from _scan_hive_bases(winreg.HKEY_CURRENT_USER, "", fl)
+
+    # 2. HKEY_USERS (all real user SIDs + UAC VirtualStore hives)
+    try:
+        idx = 0
+        sids = []
+        while True:
+            try:
+                sids.append(winreg.EnumKey(winreg.HKEY_USERS, idx))
+                idx += 1
+            except OSError:
+                break
+        for sid in sids:
+            if sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
+                continue
+            if sid.endswith("_Classes"):
+                for vs_prefix in (
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\WOW6432Node\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                ):
+                    for sub in _enum_registry_subkeys(winreg.HKEY_USERS, vs_prefix, winreg.KEY_READ):
+                        val = _query_key(winreg.HKEY_USERS, sub, winreg.KEY_READ)
+                        if val is not None:
+                            key_id = (str(val).strip().lower(),)
+                            if key_id not in seen:
+                                seen.add(key_id)
+                                yield val
+            else:
+                for fl in views:
+                    yield from _scan_hive_bases(winreg.HKEY_USERS, sid, fl)
+    except Exception:
+        pass
+
+    # 3. HKEY_LOCAL_MACHINE (32-bit and 64-bit registry views)
+    for fl in views:
+        yield from _scan_hive_bases(winreg.HKEY_LOCAL_MACHINE, "", fl)
+
+
+def _rank_mdb_candidates(paths: List[str]) -> Optional[str]:
+    """
+    Ranks existing .mdb candidates:
+      1. Non-demo DB with active .ldb lock file (currently open in Aldelo!)
+      2. Non-demo DB with most recent modification timestamp
+      3. Demo DB (only if no non-demo DB exists)
+    """
+    valid = []
+    seen = set()
+    for raw in paths:
+        p = _extract_mdb_path(raw)
+        if not p:
+            continue
+        norm = os.path.normpath(p)
+        low = norm.lower()
+        if low in seen:
+            continue
+        if os.path.isfile(norm):
+            seen.add(low)
+            is_demo = _is_demo_db_path(norm)
+            has_ldb = _has_active_ldb(norm)
+            try:
+                mtime = os.path.getmtime(norm)
+            except Exception:
+                mtime = 0.0
+            valid.append((not is_demo, has_ldb, mtime, norm))
+    if not valid:
+        return None
+    valid.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+    return valid[0][3]
+
+
+def _scan_aldelo_databases_folder() -> Optional[str]:
+    """Fallback scan of standard Aldelo Databases folders (excluding Samples / adResDemo.mdb)."""
+    search_roots = [
+        r"C:\ProgramData\Aldelo\Aldelo For Restaurants\Databases",
+        r"C:\Aldelo\Databases",
+    ]
+    candidates = []
+    for root_dir in search_roots:
+        if not os.path.isdir(root_dir):
+            continue
+        for r, dirs, files in os.walk(root_dir):
+            # Skip Samples folder
+            dirs[:] = [d for d in dirs if d.lower() != "samples"]
+            for fn in files:
+                if fn.lower().endswith(".mdb") and fn.lower() != "adresdemo.mdb":
+                    candidates.append(os.path.join(r, fn))
+    return _rank_mdb_candidates(candidates)
 
 
 def get_aldelo_registry_database_path() -> Optional[str]:
-    """Reads the active database path directly from Aldelo Windows Registry (HKCU, HKEY_USERS, or HKLM)."""
-    for val in _iter_aldelo_registry_values("Data Source"):
-        p = str(val).strip()
-        if p and os.path.exists(p):
-            return p
-    return None
+    """Reads all active database paths from Aldelo Windows Registry and picks the best non-demo active DB."""
+    candidates = []
+    for val_name in ("Data Source", "DatabasePath", "DBPath"):
+        for val in _iter_aldelo_registry_values(val_name):
+            candidates.append(val)
+    return _rank_mdb_candidates(candidates)
+
 
 def get_database_path() -> str:
-    # 1. ALWAYS PRIORITIZE the active database configured in Aldelo's Windows Registry!
-    reg_path = get_aldelo_registry_database_path()
-    if reg_path:
-        return reg_path
-
-    # 2. Check config.json override
+    # 0. Check explicit manual override in config.json (only if manual_database_path is True)
+    cfg_path_val = None
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
-                custom = cfg.get("database_path")
-                if custom and os.path.exists(custom):
-                    return custom
+                custom = _extract_mdb_path(cfg.get("database_path"))
+                if custom and os.path.isfile(custom):
+                    cfg_path_val = custom
+                    if cfg.get("manual_database_path") is True:
+                        return custom
         except Exception:
             pass
 
+    # 1. ALWAYS PRIORITIZE the active non-demo database configured in Aldelo's Windows Registry!
+    reg_path = get_aldelo_registry_database_path()
+    if reg_path and not _is_demo_db_path(reg_path):
+        return reg_path
+
+    # 2. Check config.json non-demo override
+    if cfg_path_val and not _is_demo_db_path(cfg_path_val):
+        return cfg_path_val
+
     # 3. Check environment variable
-    env_path = os.environ.get("ALDELO_DB_PATH")
-    if env_path and os.path.exists(env_path):
+    env_path = _extract_mdb_path(os.environ.get("ALDELO_DB_PATH"))
+    if env_path and os.path.isfile(env_path) and not _is_demo_db_path(env_path):
         return env_path
 
-    # 4. Fallback default
+    # 4. Scan standard Aldelo Databases folders (excluding Samples / Demo)
+    folder_db = _scan_aldelo_databases_folder()
+    if folder_db:
+        return folder_db
+
+    # 5. If registry or config only had the Demo DB, use it
+    if reg_path:
+        return reg_path
+    if cfg_path_val:
+        return cfg_path_val
+
+    # 6. Fallback default
     return DEFAULT_MDB_PATH
 
 def get_aldelo_registry_station_id() -> Optional[int]:

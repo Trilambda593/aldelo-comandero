@@ -57,6 +57,145 @@ def run_ps(script: str, desc: str = "") -> bool:
         print(f" [!] Error en {desc}: {e}")
         return False
 
+def detect_active_aldelo_db():
+    """Detecta la base de datos activa de Aldelo escaneando todos los usuarios, versiones, vistas 32/64-bit y carpetas de Aldelo."""
+    import winreg
+
+    def _is_demo(p: str) -> bool:
+        low = (p or "").strip().lower().replace("/", "\\")
+        return (not low) or os.path.basename(low) == "adresdemo.mdb" or "\\samples\\" in low
+
+    def _has_ldb(p: str) -> bool:
+        base, _ = os.path.splitext(p)
+        return os.path.exists(base + ".ldb") or os.path.exists(base + ".LDB")
+
+    def _extract(raw):
+        if raw is None:
+            return None
+        s = str(raw).strip().strip('"').strip("'")
+        if "data source=" in s.lower():
+            for part in s.split(";"):
+                if part.strip().lower().startswith("data source="):
+                    s = part.split("=", 1)[1].strip().strip('"').strip("'")
+                    break
+        return s or None
+
+    def _enum_subkeys(root, base, flags):
+        yield base
+        try:
+            with winreg.OpenKey(root, base, 0, flags) as k:
+                i = 0
+                while True:
+                    try:
+                        yield f"{base}\\{winreg.EnumKey(k, i)}"
+                        i += 1
+                    except OSError:
+                        break
+        except Exception:
+            pass
+
+    candidates = []
+    base_roots = [
+        r"Software\VB and VBA Program Settings\Aldelo For Restaurants",
+        r"Software\VB and VBA Program Settings\Aldelo",
+        r"Software\Aldelo\Aldelo For Restaurants",
+    ]
+    views = [
+        winreg.KEY_READ | winreg.KEY_WOW64_32KEY,
+        winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+    ]
+    val_names = ("Data Source", "DatabasePath", "DBPath")
+
+    def _scan_root(hive, prefix, flags):
+        for base in base_roots:
+            full = f"{prefix}\\{base}" if prefix else base
+            for sub in _enum_subkeys(hive, full, flags):
+                try:
+                    with winreg.OpenKey(hive, sub, 0, flags) as k:
+                        for vn in val_names:
+                            try:
+                                v, _ = winreg.QueryValueEx(k, vn)
+                                if v:
+                                    candidates.append(v)
+                            except Exception:
+                                pass
+                except Exception:
+                    pass
+
+    try:
+        for fl in views:
+            _scan_root(winreg.HKEY_CURRENT_USER, "", fl)
+            _scan_root(winreg.HKEY_LOCAL_MACHINE, "", fl)
+
+        i = 0
+        sids = []
+        while True:
+            try:
+                sids.append(winreg.EnumKey(winreg.HKEY_USERS, i))
+                i += 1
+            except OSError:
+                break
+        for sid in sids:
+            if sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
+                continue
+            if sid.endswith("_Classes"):
+                for vs in (
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\WOW6432Node\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                ):
+                    for sub in _enum_subkeys(winreg.HKEY_USERS, vs, winreg.KEY_READ):
+                        try:
+                            with winreg.OpenKey(winreg.HKEY_USERS, sub, 0, winreg.KEY_READ) as k:
+                                for vn in val_names:
+                                    try:
+                                        v, _ = winreg.QueryValueEx(k, vn)
+                                        if v:
+                                            candidates.append(v)
+                                    except Exception:
+                                        pass
+                        except Exception:
+                            pass
+            else:
+                for fl in views:
+                    _scan_root(winreg.HKEY_USERS, sid, fl)
+    except Exception:
+        pass
+
+    # Fallback: carpetas estándar de bases de datos de Aldelo (excluyendo Samples/Demo)
+    for folder in (
+        r"C:\ProgramData\Aldelo\Aldelo For Restaurants\Databases",
+        r"C:\Aldelo\Databases",
+    ):
+        if os.path.isdir(folder):
+            for r, dirs, files in os.walk(folder):
+                dirs[:] = [d for d in dirs if d.lower() != "samples"]
+                for fn in files:
+                    if fn.lower().endswith(".mdb") and fn.lower() != "adresdemo.mdb":
+                        candidates.append(os.path.join(r, fn))
+
+    ranked = []
+    seen = set()
+    for raw in candidates:
+        p = _extract(raw)
+        if not p:
+            continue
+        norm = os.path.normpath(p)
+        low = norm.lower()
+        if low in seen or not os.path.isfile(norm):
+            continue
+        seen.add(low)
+        try:
+            mtime = os.path.getmtime(norm)
+        except Exception:
+            mtime = 0.0
+        ranked.append((not _is_demo(norm), _has_ldb(norm), mtime, norm))
+
+    if not ranked:
+        return None
+    ranked.sort(key=lambda x: (x[0], x[1], x[2]), reverse=True)
+    return ranked[0][3]
+
+
 def main():
     # Force UTF-8 console output
     if sys.platform.startswith("win"):
@@ -132,55 +271,12 @@ def main():
     # 3. Configurar config.json (detectando la base activa de Aldelo en el Registro)
     print(" [3/7] Configurando base de datos y ajustes en config.json...")
     target_config = os.path.join(target_dir, "config.json")
-    db_default = r"C:\Users\echoe\Videos\21 gramos nullomati\21 GRAMOS BUIJO.mdb"
-
-    # Intentar detectar la base activa en el Registro de Windows (HKCU y HKEY_USERS)
-    detected_db = None
-    try:
-        import winreg
-        subkeys = [
-            r"Software\VB and VBA Program Settings\Aldelo For Restaurants\Version 3",
-            r"Software\VB and VBA Program Settings\Aldelo For Restaurants\3"
-        ]
-        for sub in subkeys:
-            try:
-                k = winreg.OpenKey(winreg.HKEY_CURRENT_USER, sub)
-                val, _ = winreg.QueryValueEx(k, "Data Source")
-                winreg.CloseKey(k)
-                if val and os.path.exists(str(val).strip()):
-                    detected_db = str(val).strip()
-                    break
-            except Exception:
-                pass
-        if not detected_db:
-            idx = 0
-            while True:
-                try:
-                    sid = winreg.EnumKey(winreg.HKEY_USERS, idx)
-                    idx += 1
-                    if sid.endswith("_Classes") or sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
-                        continue
-                    for sub in subkeys:
-                        try:
-                            k = winreg.OpenKey(winreg.HKEY_USERS, f"{sid}\\{sub}")
-                            val, _ = winreg.QueryValueEx(k, "Data Source")
-                            winreg.CloseKey(k)
-                            if val and os.path.exists(str(val).strip()):
-                                detected_db = str(val).strip()
-                                break
-                        except Exception:
-                            pass
-                    if detected_db:
-                        break
-                except OSError:
-                    break
-    except Exception:
-        pass
+    detected_db = detect_active_aldelo_db()
 
     cfg = {
-        "database_path": detected_db or db_default,
+        "database_path": detected_db or "",
         "auto_registry": True,
-        "station_id": 5,
+        "station_id": 1,
         "port": 8000
     }
 
@@ -195,13 +291,15 @@ def main():
             except Exception:
                 pass
 
-    # Siempre priorizar la base activa detectada en el Registro de Aldelo
+    # Siempre priorizar la base activa detectada en esta PC
     if detected_db:
         cfg["database_path"] = detected_db
+    elif cfg.get("database_path") and not os.path.exists(cfg.get("database_path")):
+        cfg["database_path"] = ""
 
     with open(target_config, "w", encoding="utf-8") as f:
         json.dump(cfg, f, indent=2)
-    print(f"       Base de datos vinculada: {cfg.get('database_path')}")
+    print(f"       Base de datos vinculada: {cfg.get('database_path') or '(Auto-deteccion en vivo)'}")
 
     # Copiar icono si existe
     source_ico = os.path.join(base_script, "app.ico")
@@ -301,6 +399,7 @@ pause
     # Esperar confirmacion de arranque
     local_ip = get_local_ip()
     is_live = False
+    info_data = {}
     for attempt in range(8):
         time.sleep(1)
         try:
@@ -321,6 +420,7 @@ pause
         print("          INSTALACION COMPLETADA (Iniciando servicio)")
     print("=" * 70)
     print(f"  [Estado]:          ACTIVO (Servicio de Windows en segundo plano)")
+    print(f"  [Base de datos]:   {info_data.get('database_name', 'Detectando...')} ({info_data.get('database_path', cfg.get('database_path', ''))})")
     print(f"  [Auto-reinicio]:   SI (Inicia con Windows automaticamente)")
     print(f"  [Firewall]:        Puerto 8000 TCP DESBLOQUEADO")
     print(f"  [Red]:             Modo PRIVADO habilitado")
