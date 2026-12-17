@@ -325,18 +325,21 @@ def main():
     print("       Red privada y permisos de sistema configurados correctamente.")
 
     # 6. Registrar Servicio en el Programador de Tareas (Task Scheduler)
+    # IMPORTANTE: Se registra con el USUARIO REAL de Windows (LogonType Interactive, RunLevel Highest)
+    # para que tenga acceso directo a HKCU de Aldelo (Base de datos + Estacion ID),
+    # unidades de red mapeadas (Z:\), carpetas compartidas (\\SERVIDOR\...) e impresoras de red.
     print(" [6/7] Registrando Servicio de inicio automatico con Windows...")
     ps_task_cmd = f"""
+    $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
     $action = New-ScheduledTaskAction -Execute '{target_exe}' -Argument '--service' -WorkingDirectory '{target_dir}'
-    $triggerBoot = New-ScheduledTaskTrigger -AtStartup
-    $triggerLogon = New-ScheduledTaskTrigger -AtLogOn
-    $principal = New-ScheduledTaskPrincipal -UserId 'SYSTEM' -LogonType ServiceAccount -RunLevel Highest
+    $triggerLogon = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
+    $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
-    Register-ScheduledTask -TaskName 'AldeloComandero_Service' -Action $action -Trigger @($triggerBoot, $triggerLogon) -Principal $principal -Settings $settings -Force | Out-Null
+    Register-ScheduledTask -TaskName 'AldeloComandero_Service' -Action $action -Trigger $triggerLogon -Principal $principal -Settings $settings -Force | Out-Null
     """
     task_created = run_ps(ps_task_cmd, "Creacion de Tarea Programada")
     if task_created:
-        print("       Servicio registrado: Se iniciara en el arranque de Windows con permisos maximos.")
+        print("       Servicio registrado: Se iniciara automaticamente con tu sesion de Windows (con acceso a red e impresoras).")
     else:
         print("       Advertencia: Verifique los permisos del Programador de Tareas.")
 
@@ -421,6 +424,7 @@ pause
     print("=" * 70)
     print(f"  [Estado]:          ACTIVO (Servicio de Windows en segundo plano)")
     print(f"  [Base de datos]:   {info_data.get('database_name', 'Detectando...')} ({info_data.get('database_path', cfg.get('database_path', ''))})")
+    print(f"  [Estacion Aldelo]: Estacion {info_data.get('station_id', '?')}")
     print(f"  [Auto-reinicio]:   SI (Inicia con Windows automaticamente)")
     print(f"  [Firewall]:        Puerto 8000 TCP DESBLOQUEADO")
     print(f"  [Red]:             Modo PRIVADO habilitado")

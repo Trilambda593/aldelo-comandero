@@ -224,6 +224,67 @@ def get_aldelo_registry_database_path() -> Optional[str]:
     return _rank_mdb_candidates(candidates)
 
 
+def get_all_detected_databases() -> List[Dict[str, Any]]:
+    """
+    Returns all discovered .mdb databases on this PC (Registry + standard Aldelo folders + config.json)
+    with metadata (source, is_demo, has_ldb, exists) so Oficina -> Otros can display and let the user pick one.
+    """
+    found: Dict[str, Dict[str, Any]] = {}
+
+    def _add(raw_path: Any, source: str):
+        p = _extract_mdb_path(raw_path)
+        if not p:
+            return
+        norm = os.path.normpath(p)
+        low = norm.lower()
+        exists = os.path.isfile(norm)
+        if not exists:
+            return
+        if low in found:
+            if source not in found[low]["sources"]:
+                found[low]["sources"].append(source)
+            return
+        try:
+            mtime = os.path.getmtime(norm)
+        except Exception:
+            mtime = 0.0
+        found[low] = {
+            "path": norm,
+            "name": os.path.basename(norm),
+            "sources": [source],
+            "is_demo": _is_demo_db_path(norm),
+            "has_ldb": _has_active_ldb(norm),
+            "mtime": mtime,
+        }
+
+    for val_name in ("Data Source", "DatabasePath", "DBPath"):
+        for val in _iter_aldelo_registry_values(val_name):
+            _add(val, "Registro Aldelo")
+
+    for root_dir in (
+        r"C:\ProgramData\Aldelo\Aldelo For Restaurants\Databases",
+        r"C:\Aldelo\Databases",
+    ):
+        if os.path.isdir(root_dir):
+            for r, dirs, files in os.walk(root_dir):
+                for fn in files:
+                    if fn.lower().endswith(".mdb"):
+                        _add(os.path.join(r, fn), "Carpeta Aldelo")
+
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                if cfg.get("database_path"):
+                    _add(cfg.get("database_path"), "config.json")
+        except Exception:
+            pass
+
+    items = list(found.values())
+    items.sort(key=lambda x: (not x["is_demo"], "Registro Aldelo" in x["sources"], x["has_ldb"], x["mtime"]), reverse=True)
+    return items
+
+
 def get_database_path() -> str:
     # 0. Check explicit manual override in config.json (only if manual_database_path is True)
     cfg_path_val = None
@@ -269,27 +330,29 @@ def get_database_path() -> str:
 
 def get_aldelo_registry_station_id() -> Optional[int]:
     """Reads the active Station ID directly from Aldelo Windows Registry (HKCU, HKEY_USERS, or HKLM)."""
-    for val in _iter_aldelo_registry_values("Station ID"):
-        try:
-            return int(str(val).strip())
-        except Exception:
-            pass
+    for val_name in ("Station ID", "StationID", "Station"):
+        for val in _iter_aldelo_registry_values(val_name):
+            try:
+                st = int(str(val).strip())
+                if st > 0:
+                    return st
+            except Exception:
+                pass
     return None
 
 def get_station_id() -> int:
-    valid_stations = get_all_station_ids()
-
     reg_st = get_aldelo_registry_station_id()
-    if reg_st is not None and reg_st in valid_stations:
+    if reg_st is not None and reg_st > 0:
         return reg_st
 
+    valid_stations = get_all_station_ids()
     if os.path.exists(CONFIG_PATH):
         try:
             with open(CONFIG_PATH, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
                 if cfg.get("station_id"):
                     cfg_st = int(cfg["station_id"])
-                    if cfg_st in valid_stations:
+                    if not valid_stations or cfg_st in valid_stations:
                         return cfg_st
         except Exception:
             pass

@@ -325,7 +325,40 @@
           </div>
         </div>
 
-        <!-- ================= PANEL 4: PLACEHOLDER OTRAS PESTAÑAS ================= -->
+        <!-- ================= PANEL 4: OTROS (BASE DE DATOS Y DIAGNÓSTICO) ================= -->
+        <div id="bo-panel-other" style="display: none;">
+          <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
+            <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
+              <div>
+                <h3 style="margin: 0; font-size: 16px; color: #003366;">🗄️ Base de Datos Activa de Aldelo</h3>
+                <p style="margin: 4px 0 0; font-size: 12px; color: #555;">Normalmente se sincroniza automáticamente con la base abierta en Aldelo POS. Si esta PC tiene varias bases, puedes elegirla aquí.</p>
+              </div>
+              <button type="button" class="bo-btn" style="padding: 6px 12px; font-size: 12px; background: #e0f2fe; color: #0369a1; border: 1px solid #38bdf8;" onclick="app.loadBoDatabases()">🔄 Actualizar lista</button>
+            </div>
+
+            <div style="background: #f8fafc; border: 1px solid #cbd5e1; border-radius: 6px; padding: 12px; margin-bottom: 14px; font-size: 13px; color: #1e293b;">
+              <div><strong>Base actual:</strong> <span id="bo-db-current-name" style="color: #0284c7; font-weight: 800;">Cargando...</span> <span id="bo-db-mode-badge" style="font-size: 11px; padding: 2px 7px; border-radius: 99px; background: #dcfce7; color: #166534; font-weight: 700; margin-left: 6px;">Automática</span></div>
+              <div style="margin-top: 4px; word-break: break-all; font-size: 12px; color: #475569;"><strong>Ruta:</strong> <span id="bo-db-current-path">-</span></div>
+            </div>
+
+            <div style="margin-bottom: 12px;">
+              <label style="display: block; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">Bases detectadas en esta PC:</label>
+              <select id="bo-db-select" class="bo-select" style="width: 100%; padding: 8px 10px; font-size: 13px;" onchange="app.onBoDbSelectChange(this.value)"></select>
+            </div>
+
+            <div style="margin-bottom: 14px;">
+              <label style="display: block; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">O escribir ruta exacta (.mdb local o red \\SERVIDOR\...):</label>
+              <input type="text" id="bo-db-manual-path" class="bo-input" placeholder="Ej: C:\ProgramData\Aldelo\...\MiBase.mdb o \\SERVIDOR\Aldelo\MiBase.mdb" style="width: 100%; padding: 8px 10px; font-size: 13px; box-sizing: border-box;">
+            </div>
+
+            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
+              <button type="button" class="bo-btn" style="background: #16a34a; color: #fff; border: 1px solid #15803d; padding: 8px 16px; font-size: 13px; font-weight: 700;" onclick="app.saveBoDatabase(true)">💾 Usar esta Base Fija</button>
+              <button type="button" class="bo-btn" style="background: #0284c7; color: #fff; border: 1px solid #0369a1; padding: 8px 16px; font-size: 13px; font-weight: 700;" onclick="app.saveBoDatabase(false)">🔄 Volver a Detección Automática</button>
+            </div>
+          </div>
+        </div>
+
+        <!-- ================= PANEL 5: PLACEHOLDER OTRAS PESTAÑAS ================= -->
         <div id="bo-panel-placeholder" style="display: none; padding: 40px; text-align: center; color: #666;">
           <h3 id="bo-placeholder-title" style="color: #333; margin-bottom: 8px;">Configuración de Estación</h3>
           <p id="bo-placeholder-desc" style="font-size: 14px;">Esta opción está administrada directamente desde Aldelo For Restaurants POS.</p>
@@ -1585,6 +1618,6 @@
     </div>
   </div>
 
-  <script src="/static/js/app.js?v=57"></script>
+  <script src="/static/js/app.js?v=58"></script>
 </body>
 </html>

@@ -487,11 +487,13 @@ const app = {
     const pReceipt = document.getElementById('bo-panel-receipt');
     const pKitchenBar = document.getElementById('bo-panel-kitchen-bar');
     const pUiButtons = document.getElementById('bo-panel-ui-buttons');
+    const pOther = document.getElementById('bo-panel-other');
     const pPlaceholder = document.getElementById('bo-panel-placeholder');
 
     if (pReceipt) pReceipt.style.display = 'none';
     if (pKitchenBar) pKitchenBar.style.display = 'none';
     if (pUiButtons) pUiButtons.style.display = 'none';
+    if (pOther) pOther.style.display = 'none';
     if (pPlaceholder) pPlaceholder.style.display = 'none';
 
     if (tabName === 'receipt') {
@@ -501,14 +503,16 @@ const app = {
     } else if (tabName === 'ui-buttons') {
       if (pUiButtons) pUiButtons.style.display = 'block';
       this.populateBoUiButtonsForm();
+    } else if (tabName === 'other') {
+      if (pOther) pOther.style.display = 'block';
+      this.loadBoDatabases();
     } else {
       if (pPlaceholder) {
         pPlaceholder.style.display = 'block';
         const titles = {
           'packer': 'Impresora del Empaquetador',
           'label': 'Impresora de Etiquetas',
-          'report': 'Impresora de Reportes',
-          'other': 'Otros Ajustes de Impresora'
+          'report': 'Impresora de Reportes'
         };
         const titleEl = document.getElementById('bo-placeholder-title');
         const descEl = document.getElementById('bo-placeholder-desc');
@@ -527,6 +531,88 @@ const app = {
       } else {
         btnTest.textContent = 'Fuente de Información';
       }
+    }
+  },
+
+  async loadBoDatabases() {
+    try {
+      const res = await fetch('/api/backoffice/databases');
+      const data = await res.json();
+      const nameEl = document.getElementById('bo-db-current-name');
+      const pathEl = document.getElementById('bo-db-current-path');
+      const badgeEl = document.getElementById('bo-db-mode-badge');
+      const selEl = document.getElementById('bo-db-select');
+      const inputEl = document.getElementById('bo-db-manual-path');
+
+      if (nameEl) nameEl.textContent = data.current_name || '(Sin detectar)';
+      if (pathEl) pathEl.textContent = data.current_path || '-';
+      if (badgeEl) {
+        badgeEl.textContent = data.manual_database_path ? 'Base Fija Manual' : 'Automática (Aldelo)';
+        badgeEl.style.background = data.manual_database_path ? '#fef3c7' : '#dcfce7';
+        badgeEl.style.color = data.manual_database_path ? '#92400e' : '#166534';
+      }
+      if (inputEl) inputEl.value = data.current_path || '';
+
+      if (selEl) {
+        selEl.innerHTML = '';
+        const list = data.detected || [];
+        if (list.length === 0) {
+          const opt = document.createElement('option');
+          opt.value = '';
+          opt.textContent = '-- No se detectaron bases locales (escribe la ruta abajo) --';
+          selEl.appendChild(opt);
+        } else {
+          list.forEach(item => {
+            const opt = document.createElement('option');
+            opt.value = item.path;
+            const tags = [];
+            if (item.has_ldb) tags.push('EN USO');
+            if (item.is_demo) tags.push('DEMO');
+            if (item.sources && item.sources.length) tags.push(item.sources.join(', '));
+            opt.textContent = `${item.name}${tags.length ? ' [' + tags.join(' | ') + ']' : ''} — ${item.path}`;
+            if (data.current_path && item.path.toLowerCase() === data.current_path.toLowerCase()) {
+              opt.selected = true;
+            }
+            selEl.appendChild(opt);
+          });
+        }
+      }
+    } catch (e) {
+      this.showToast('Error al cargar bases de datos', true);
+    }
+  },
+
+  onBoDbSelectChange(val) {
+    const inputEl = document.getElementById('bo-db-manual-path');
+    if (inputEl && val) inputEl.value = val;
+  },
+
+  async saveBoDatabase(manualMode) {
+    const inputEl = document.getElementById('bo-db-manual-path');
+    const pathVal = inputEl ? inputEl.value.trim() : '';
+    if (manualMode && !pathVal) {
+      this.showToast('Selecciona o escribe la ruta del archivo .mdb', true);
+      return;
+    }
+    try {
+      const res = await fetch('/api/backoffice/database', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          database_path: pathVal,
+          manual_database_path: !!manualMode
+        })
+      });
+      const data = await res.json();
+      if (!res.ok) {
+        throw new Error(data.detail || 'No se pudo cambiar la base de datos');
+      }
+      this.showToast(`✅ Base activa: ${data.current_name}`);
+      await this.loadBoDatabases();
+      await this.checkNetworkInfo();
+      await this.loadBackOfficePrinters();
+    } catch (e) {
+      this.showToast(e.message || 'Error al guardar base de datos', true);
     }
   },
 

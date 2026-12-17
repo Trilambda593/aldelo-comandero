@@ -203,6 +203,65 @@ def get_info():
 class UiButtonsRequest(BaseModel):
     buttons: Dict[str, bool]
 
+class DatabaseSelectRequest(BaseModel):
+    database_path: str = ""
+    manual_database_path: bool = True
+
+@app.get("/api/backoffice/databases")
+def api_get_backoffice_databases():
+    current_path = db.get_database_path()
+    manual = False
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                manual = bool(cfg.get("manual_database_path", False))
+        except Exception:
+            pass
+    return {
+        "current_path": current_path,
+        "current_name": os.path.basename(current_path) if current_path else "",
+        "manual_database_path": manual,
+        "detected": db.get_all_detected_databases(),
+    }
+
+@app.post("/api/backoffice/database")
+def api_set_backoffice_database(req: DatabaseSelectRequest):
+    try:
+        cfg = {}
+        if os.path.exists(CONFIG_PATH):
+            try:
+                with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                    cfg = json.load(f)
+            except Exception:
+                cfg = {}
+
+        if not req.manual_database_path:
+            cfg["manual_database_path"] = False
+            cfg["database_path"] = ""
+        else:
+            clean_path = (req.database_path or "").strip().strip('"').strip("'")
+            if not clean_path or not os.path.isfile(clean_path):
+                raise HTTPException(status_code=400, detail=f"No se encontró el archivo .mdb en la ruta: {clean_path}")
+            cfg["database_path"] = os.path.normpath(clean_path)
+            cfg["manual_database_path"] = True
+
+        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
+        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+            json.dump(cfg, f, indent=2, ensure_ascii=False)
+
+        active_path = db.get_database_path()
+        return {
+            "success": True,
+            "current_path": active_path,
+            "current_name": os.path.basename(active_path),
+            "manual_database_path": bool(cfg.get("manual_database_path", False)),
+        }
+    except HTTPException:
+        raise
+    except Exception as e:
+        raise HTTPException(status_code=500, detail=str(e))
+
 @app.get("/api/backoffice/ui-buttons")
 def api_get_ui_buttons():
     return {"buttons": get_ui_buttons_config()}
