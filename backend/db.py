@@ -727,7 +727,8 @@ def split_order(order_id: int, splits: List[List[int]]) -> Dict[str, Any]:
             rs_new.Open("OrderHeaders", conn, 1, 3, 2)
             rs_new.AddNew()
             now = datetime.now()
-            rs_new.Fields("OrderDateTime").Value = now
+            # Pasar fecha como string local evita que pywin32/COM la convierta a UTC (+5h en Ecuador)
+            rs_new.Fields("OrderDateTime").Value = now.strftime("%Y-%m-%d %H:%M:%S")
             rs_new.Fields("EmployeeID").Value = orig_emp
             rs_new.Fields("StationID").Value = orig_station
             rs_new.Fields("OrderType").Value = orig_type
@@ -1610,7 +1611,8 @@ def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[
         rs_h.Open("OrderHeaders", conn, 1, 3, 2)
         rs_h.AddNew()
         now = datetime.now()
-        rs_h.Fields("OrderDateTime").Value = now
+        # Pasar fecha como string local evita que pywin32/COM la convierta a UTC (+5h en Ecuador)
+        rs_h.Fields("OrderDateTime").Value = now.strftime("%Y-%m-%d %H:%M:%S")
         rs_h.Fields("EmployeeID").Value = employee_id
         rs_h.Fields("StationID").Value = get_station_id()
         rs_h.Fields("OrderType").Value = "1" # DineIn
@@ -1859,7 +1861,13 @@ def get_open_orders(order_type: Optional[str] = None, search: Optional[str] = No
         elapsed_text = "Transcurrido: Nueva"
         if odt:
             try:
-                dt_obj = datetime.fromtimestamp(odt.timestamp()) if hasattr(odt, "timestamp") else odt
+                # Access guarda hora local literal; quitar tzinfo falso de pywin32 en vez de convertir desde UTC
+                if isinstance(odt, datetime):
+                    dt_obj = odt.replace(tzinfo=None)
+                elif hasattr(odt, "year"):
+                    dt_obj = datetime(odt.year, odt.month, odt.day, odt.hour, odt.minute, odt.second)
+                else:
+                    dt_obj = odt
                 time_str = dt_obj.strftime("%I:%M %p").lower().replace("am", "a. m.").replace("pm", "p. m.")
                 
                 if is_paid:
@@ -1969,7 +1977,13 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
     tax_rate = float(rs_h.Fields("SalesTaxRate").Value or get_tax_rate())
     dt_val = rs_h.Fields("OrderDateTime").Value
     try:
-        dt_str = dt_val.strftime("%d/%m/%Y %I:%M %p").lower().replace("am", "a. m.").replace("pm", "p. m.")
+        if isinstance(dt_val, datetime):
+            dt_clean = dt_val.replace(tzinfo=None)
+        elif hasattr(dt_val, "year"):
+            dt_clean = datetime(dt_val.year, dt_val.month, dt_val.day, dt_val.hour, dt_val.minute, dt_val.second)
+        else:
+            dt_clean = dt_val
+        dt_str = dt_clean.strftime("%d/%m/%Y %I:%M %p").lower().replace("am", "a. m.").replace("pm", "p. m.")
     except Exception:
         dt_str = str(dt_val) if dt_val else ""
 
