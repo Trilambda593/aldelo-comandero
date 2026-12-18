@@ -197,16 +197,38 @@
 
     if (state === 'online') {
       dot.style.background = '#22c55e';
-      txt.textContent = customText || 'En línea';
+      txt.textContent = customText || 'OK';
+      // En estado online normal, mantenerlo compacto en la esquina superior derecha para no tapar títulos en celular
+      pill.style.left = 'auto';
+      pill.style.right = '6px';
+      pill.style.transform = 'none';
+      pill.style.top = '3px';
+      pill.style.opacity = '0.78';
+      txt.style.display = 'none';
     } else if (state === 'syncing') {
       dot.style.background = '#38bdf8';
       txt.textContent = customText || 'Sincronizando...';
+      pill.style.left = '50%';
+      pill.style.right = 'auto';
+      pill.style.transform = 'translateX(-50%)';
+      pill.style.opacity = '0.95';
+      txt.style.display = 'inline';
     } else if (state === 'retrying') {
       dot.style.background = '#f59e0b';
       txt.textContent = customText || 'Señal débil...';
+      pill.style.left = '50%';
+      pill.style.right = 'auto';
+      pill.style.transform = 'translateX(-50%)';
+      pill.style.opacity = '0.98';
+      txt.style.display = 'inline';
     } else if (state === 'offline') {
       dot.style.background = '#ef4444';
       txt.textContent = customText || 'Sin señal (caché)';
+      pill.style.left = '50%';
+      pill.style.right = 'auto';
+      pill.style.transform = 'translateX(-50%)';
+      pill.style.opacity = '0.98';
+      txt.style.display = 'inline';
     }
   }
 
