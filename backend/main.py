@@ -514,8 +514,11 @@ def save_backoffice_printers(req: BackOfficePrinterSaveRequest):
         raise HTTPException(status_code=500, detail=str(e))
 
 @app.post("/api/printers/test-receipt")
-def test_receipt_printer(station_id: Optional[int] = Query(None)):
-    res = printer.print_receipt_test(station_id=station_id)
+def test_receipt_printer(
+    station_id: Optional[int] = Query(None),
+    printer_name: Optional[str] = Query(None),
+):
+    res = printer.print_receipt_test(station_id=station_id, printer_name=printer_name)
     return res
 
 @app.post("/api/printers/config")
@@ -607,13 +610,13 @@ def get_table_checks(table_id: int):
     return db.get_table_checks(table_id)
 
 @app.post("/api/orders/{order_id}/print-check")
-def print_check(order_id: int):
-    success = printer.print_guest_check(order_id)
+def print_check(order_id: int, printer_name: Optional[str] = Query(None)):
+    success = printer.print_guest_check(order_id, printer_name=printer_name)
     return {"success": success}
 
 @app.post("/api/tables/{table_id}/print-all-checks")
-def print_all_checks(table_id: int):
-    count = printer.print_table_all_checks(table_id)
+def print_all_checks(table_id: int, printer_name: Optional[str] = Query(None)):
+    count = printer.print_table_all_checks(table_id, printer_name=printer_name)
     return {"success": True, "count": count}
 
 @app.post("/api/orders/{order_id}/customer-name")

@@ -299,6 +299,21 @@
             </div>
           </div>
 
+          <!-- IMPRESORA DE PRECUENTA (SOLO ESTE DISPOSITIVO) -->
+          <div style="border: 2px solid #7c3aed; padding: 14px 18px; border-radius: 6px; background: #f5f3ff; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div style="flex: 1; min-width: 240px;">
+              <h3 style="margin: 0; font-size: 16px; color: #6d28d9;">🖨️ Impresora de Precuenta de esta Tablet</h3>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #334155;">Elige qué impresora (local o compartida en la PC Caja) usará <b>solo este dispositivo</b> al imprimir precuentas, sin modificar la configuración de Aldelo ni de otras tablets.</p>
+            </div>
+            <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
+              <select id="bo-device-receipt-printer" onchange="app.setDeviceReceiptPrinterFromBo(this.value)" style="padding: 8px 10px; border-radius: 8px; border: 2px solid #7c3aed; background: #fff; color: #0f172a; font-weight: 700; font-size: 13px; min-width: 220px; max-width: 320px;">
+                <option value="">(Predeterminada del servidor)</option>
+              </select>
+              <button type="button" onclick="app.loadDeviceReceiptPrinters(true)" title="Actualizar lista de impresoras" style="padding: 8px 10px; border-radius: 8px; border: 2px solid #7c3aed; background: #fff; color: #6d28d9; font-weight: 800; font-size: 13px; cursor: pointer;">🔄</button>
+              <button type="button" onclick="app.testDeviceReceiptPrinter()" style="padding: 8px 12px; border-radius: 8px; border: none; background: #7c3aed; color: #fff; font-weight: 800; font-size: 13px; cursor: pointer;">Probar</button>
+            </div>
+          </div>
+
           <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
               <div>

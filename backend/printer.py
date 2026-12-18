@@ -613,7 +613,7 @@ def print_test_ticket() -> Dict[str, Any]:
         "bar": "OK" if b_res else "No configurada"
     }
 
-def print_guest_check(order_id: int) -> bool:
+def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool:
     """Imprime la precuenta (Guest Check) idéntica al formato oficial de Aldelo POS."""
     from backend import db
     order = db.get_order_details(order_id)
@@ -758,12 +758,20 @@ def print_guest_check(order_id: int) -> bool:
     
     raw_data = bytes(buf)
     local_st = get_station_id()
-    target_printer = resolve_target_printer(station_id=local_st, role="receipt")
-    
+    installed = get_installed_windows_printers()
+    target_printer = None
+
+    # Si la tablet eligió su propia impresora de precuenta (por dispositivo), usarla sin tocar Aldelo
+    if printer_name and printer_name.strip() and printer_name.strip() != "No Printer Attached":
+        candidate = printer_name.strip()
+        if candidate in installed:
+            target_printer = candidate
+
     if not target_printer:
-        installed = get_installed_windows_printers()
-        if installed:
-            target_printer = installed[0]
+        target_printer = resolve_target_printer(station_id=local_st, role="receipt")
+    
+    if not target_printer and installed:
+        target_printer = installed[0]
 
     if not target_printer:
         print("[print_guest_check] Error: No se encontró ninguna impresora instalada en Windows.")
@@ -787,13 +795,15 @@ def print_guest_check(order_id: int) -> bool:
                     pass
         return False
 
-def print_receipt_test(station_id: Optional[int] = None) -> Dict[str, Any]:
+def print_receipt_test(station_id: Optional[int] = None, printer_name: Optional[str] = None) -> Dict[str, Any]:
     if station_id is None:
         station_id = get_station_id()
     from backend import db
     store = db.get_store_settings()
-    aldelo_st = get_aldelo_station_printers(station_id)
-    r_name = aldelo_st.get("receipt", {}).get("name")
+    r_name = printer_name.strip() if (printer_name and printer_name.strip()) else None
+    if not r_name or r_name == "No Printer Attached":
+        aldelo_st = get_aldelo_station_printers(station_id)
+        r_name = aldelo_st.get("receipt", {}).get("name")
     if not r_name or r_name == "No Printer Attached":
         installed = get_installed_windows_printers()
         if installed:
@@ -855,11 +865,11 @@ def print_receipt_test(station_id: Optional[int] = None) -> Dict[str, Any]:
     except Exception as e:
         return {"success": False, "detail": str(e), "printer": r_name}
 
-def print_table_all_checks(table_id: int) -> int:
+def print_table_all_checks(table_id: int, printer_name: Optional[str] = None) -> int:
     from backend import db
     checks_data = db.get_table_checks(table_id)
     count = 0
     for chk in checks_data.get("checks", []):
-        if print_guest_check(chk["order_id"]):
+        if print_guest_check(chk["order_id"], printer_name=printer_name):
             count += 1
     return count

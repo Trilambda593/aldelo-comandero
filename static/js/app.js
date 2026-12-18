@@ -45,16 +45,82 @@ const app = {
   mobileMode: false,
   mobileOrderTab: "menu", // "menu" | "ticket" | "actions"
   fontSizeMode: "normal", // "normal" | "large" | "xlarge"
+  deviceReceiptPrinter: "", // "" = predeterminada del servidor
   
   init() {
     this.mobileMode = (localStorage.getItem('aldelo_mobile_mode') === '1');
     this.fontSizeMode = localStorage.getItem('aldelo_font_size') || 'normal';
+    this.deviceReceiptPrinter = localStorage.getItem('aldelo_device_receipt_printer') || '';
     this.applyMobileMode();
     this.applyFontSize();
     this.updateClock();
     setInterval(() => this.updateClock(), 1000);
     this.checkNetworkInfo();
     this.setupKeyboard();
+  },
+
+  getPrintCheckQuery() {
+    return this.deviceReceiptPrinter
+      ? `?printer_name=${encodeURIComponent(this.deviceReceiptPrinter)}`
+      : '';
+  },
+
+  async loadDeviceReceiptPrinters(showFeedback = false) {
+    const sel = document.getElementById('bo-device-receipt-printer');
+    if (!sel) return;
+    try {
+      const res = await fetch('/api/backoffice/printers');
+      if (!res.ok) return;
+      const data = await res.json();
+      const installed = Array.isArray(data.installed_printers) ? data.installed_printers : [];
+      const current = this.deviceReceiptPrinter || '';
+      sel.innerHTML = '<option value="">(Predeterminada del servidor)</option>';
+      installed.forEach(pName => {
+        const opt = document.createElement('option');
+        opt.value = pName;
+        opt.textContent = pName;
+        sel.appendChild(opt);
+      });
+      if (current && !installed.includes(current)) {
+        const opt = document.createElement('option');
+        opt.value = current;
+        opt.textContent = `${current} (guardada)`;
+        sel.appendChild(opt);
+      }
+      sel.value = current;
+      if (showFeedback) {
+        this.showToast(`🖨️ ${installed.length} impresoras cargadas del servidor`);
+      }
+    } catch (_) {
+      if (showFeedback) {
+        this.showToast('No se pudo obtener la lista de impresoras', true);
+      }
+    }
+  },
+
+  setDeviceReceiptPrinterFromBo(printerName) {
+    this.deviceReceiptPrinter = (printerName || '').trim();
+    localStorage.setItem('aldelo_device_receipt_printer', this.deviceReceiptPrinter);
+    this.showToast(
+      this.deviceReceiptPrinter
+        ? `🖨️ Precuenta de esta tablet: ${this.deviceReceiptPrinter}`
+        : '🖨️ Precuenta restaurada a la impresora predeterminada del servidor'
+    );
+  },
+
+  async testDeviceReceiptPrinter() {
+    try {
+      const q = this.getPrintCheckQuery();
+      const res = await fetch(`/api/printers/test-receipt${q}`, { method: 'POST' });
+      const data = await res.json();
+      if (data.success) {
+        this.showToast(`✅ Prueba enviada a: ${data.printer_name || data.printer}`);
+      } else {
+        this.showToast(data.detail || 'Error al imprimir prueba', true);
+      }
+    } catch (e) {
+      this.showToast('Error de conexión al probar impresora', true);
+    }
   },
 
   applyFontSize() {
@@ -278,6 +344,7 @@ const app = {
     });
     this.applyMobileMode();
     this.applyFontSize();
+    this.loadDeviceReceiptPrinters(false);
   },
 
   setBoUiButtonsPreset(preset) {
@@ -946,7 +1013,7 @@ const app = {
   async printOrderCheck(orderId) {
     try {
       this.showToast(`Imprimiendo cuenta #${orderId}...`);
-      const res = await fetch(`/api/orders/${orderId}/print-check`, { method: 'POST' });
+      const res = await fetch(`/api/orders/${orderId}/print-check${this.getPrintCheckQuery()}`, { method: 'POST' });
       if (!res.ok) throw new Error("Error al imprimir cuenta");
       this.showToast(`Cuenta #${orderId} enviada a impresora`);
     } catch (e) {
@@ -1607,7 +1674,7 @@ const app = {
     const chk = this.tableChecksData.checks[this.selectedCheckIndex];
     this.showToast(`🖨️ Imprimiendo Cheque #${chk.check_label} (Orden #${chk.order_id})...`);
     try {
-      const res = await fetch(`/api/orders/${chk.order_id}/print-check`, { method: 'POST' });
+      const res = await fetch(`/api/orders/${chk.order_id}/print-check${this.getPrintCheckQuery()}`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         this.showToast(`✅ Cheque #${chk.order_id} impreso con éxito`);
@@ -1623,7 +1690,7 @@ const app = {
     if (!this.selectedTable) return;
     this.showToast(`🖨️ Imprimiendo todos los cheques de la Mesa ${this.selectedTable.number}...`);
     try {
-      const res = await fetch(`/api/tables/${this.selectedTable.id}/print-all-checks`, { method: 'POST' });
+      const res = await fetch(`/api/tables/${this.selectedTable.id}/print-all-checks${this.getPrintCheckQuery()}`, { method: 'POST' });
       const data = await res.json();
       this.showToast(`✅ Se imprimieron ${data.count || 0} cheques de la Mesa`);
     } catch (e) {
@@ -3374,7 +3441,7 @@ const app = {
   async printCombineConfirmOrder() {
     if (!this.combinePreviewOrderId) return;
     try {
-      const res = await fetch(`/api/orders/${this.combinePreviewOrderId}/print-check`, { method: 'POST' });
+      const res = await fetch(`/api/orders/${this.combinePreviewOrderId}/print-check${this.getPrintCheckQuery()}`, { method: 'POST' });
       const data = await res.json();
       if (data.success) {
         this.showToast(`Precuenta de Orden #${this.combinePreviewOrderId} impresa`);
