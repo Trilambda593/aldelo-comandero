@@ -399,6 +399,9 @@
       if (okCount > 0) {
         localStorage.setItem(SYNC_TS_KEY, String(Date.now()));
         setNetStatus('online', `Menú listo (${okCount})`);
+        if (window.app && typeof window.app.checkNetworkInfo === 'function') {
+          window.app.checkNetworkInfo();
+        }
         if (showFeedback && window.app && typeof window.app.showToast === 'function') {
           window.app.showToast(`Catálogo sincronizado (${okCount} módulos en caché local)`);
         }
@@ -428,6 +431,9 @@
       clearCatalogCache();
     }
     if (shouldSync) {
+      if (window.app && typeof window.app.checkNetworkInfo === 'function') {
+        window.app.checkNetworkInfo();
+      }
       syncCatalog(true);
     }
   };
