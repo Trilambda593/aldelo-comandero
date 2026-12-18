@@ -215,8 +215,138 @@ def _scan_aldelo_databases_folder() -> Optional[str]:
     return _rank_mdb_candidates(candidates)
 
 
+def _scan_aldelo_registry_profiles() -> List[Dict[str, Any]]:
+    """
+    Escanea todas las claves de Aldelo en el Registro de Windows leyendo JUNTOS
+    (database_path, station_id) de cada misma clave, evitando mezclar una BD nueva
+    con un StationID viejo de otra instalación/usuario.
+    """
+    base_roots = [
+        r"Software\VB and VBA Program Settings\Aldelo For Restaurants",
+        r"Software\VB and VBA Program Settings\Aldelo",
+        r"Software\Aldelo\Aldelo For Restaurants",
+    ]
+    views = [
+        winreg.KEY_READ | winreg.KEY_WOW64_32KEY,
+        winreg.KEY_READ | winreg.KEY_WOW64_64KEY,
+    ]
+    profiles: List[Dict[str, Any]] = []
+    seen_keys = set()
+
+    def _read_profile_from_key(root_hive, key_path: str, flags: int, is_user_hive: bool):
+        sig = (str(root_hive), key_path.lower(), flags)
+        if sig in seen_keys:
+            return
+        seen_keys.add(sig)
+        try:
+            with winreg.OpenKey(root_hive, key_path, 0, flags) as k:
+                mdb_path = None
+                for vn in ("Data Source", "DatabasePath", "DBPath"):
+                    try:
+                        val, _ = winreg.QueryValueEx(k, vn)
+                        cand = _extract_mdb_path(val)
+                        if cand:
+                            mdb_path = os.path.normpath(cand)
+                            break
+                    except Exception:
+                        pass
+
+                st_id = None
+                for vn in ("Station ID", "StationID", "Station"):
+                    try:
+                        val, _ = winreg.QueryValueEx(k, vn)
+                        if val is not None and str(val).strip() != "":
+                            parsed = int(str(val).strip())
+                            if parsed > 0:
+                                st_id = parsed
+                                break
+                    except Exception:
+                        pass
+
+                if mdb_path or st_id:
+                    exists = bool(mdb_path and os.path.isfile(mdb_path))
+                    is_demo = _is_demo_db_path(mdb_path) if mdb_path else True
+                    has_ldb = _has_active_ldb(mdb_path) if exists else False
+                    try:
+                        mtime = os.path.getmtime(mdb_path) if exists else 0.0
+                    except Exception:
+                        mtime = 0.0
+                    profiles.append({
+                        "mdb_path": mdb_path,
+                        "exists": exists,
+                        "is_demo": is_demo,
+                        "has_ldb": has_ldb,
+                        "is_user_hive": is_user_hive,
+                        "mtime": mtime,
+                        "station_id": st_id,
+                        "key_path": key_path,
+                    })
+        except Exception:
+            pass
+
+    def _scan_hive(root_hive, prefix: str, flags: int, is_user_hive: bool):
+        for base in base_roots:
+            full_base = f"{prefix}\\{base}" if prefix else base
+            for sub in _enum_registry_subkeys(root_hive, full_base, flags):
+                _read_profile_from_key(root_hive, sub, flags, is_user_hive)
+
+    # 1. HKEY_CURRENT_USER
+    for fl in views:
+        _scan_hive(winreg.HKEY_CURRENT_USER, "", fl, True)
+
+    # 2. HKEY_USERS (real user SIDs + UAC VirtualStore)
+    try:
+        idx = 0
+        sids = []
+        while True:
+            try:
+                sids.append(winreg.EnumKey(winreg.HKEY_USERS, idx))
+                idx += 1
+            except OSError:
+                break
+        for sid in sids:
+            if sid in (".DEFAULT", "S-1-5-18", "S-1-5-19", "S-1-5-20"):
+                continue
+            if sid.endswith("_Classes"):
+                for vs_prefix in (
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\WOW6432Node\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                    f"{sid}\\VirtualStore\\MACHINE\\SOFTWARE\\VB and VBA Program Settings\\Aldelo For Restaurants",
+                ):
+                    for sub in _enum_registry_subkeys(winreg.HKEY_USERS, vs_prefix, winreg.KEY_READ):
+                        _read_profile_from_key(winreg.HKEY_USERS, sub, winreg.KEY_READ, True)
+            else:
+                for fl in views:
+                    _scan_hive(winreg.HKEY_USERS, sid, fl, True)
+    except Exception:
+        pass
+
+    # 3. HKEY_LOCAL_MACHINE
+    for fl in views:
+        _scan_hive(winreg.HKEY_LOCAL_MACHINE, "", fl, False)
+
+    profiles.sort(
+        key=lambda p: (
+            p["exists"],
+            not p["is_demo"],
+            p["has_ldb"],
+            p["is_user_hive"],
+            p["station_id"] is not None,
+            p["mtime"],
+        ),
+        reverse=True,
+    )
+    return profiles
+
+
 def get_aldelo_registry_database_path() -> Optional[str]:
-    """Reads all active database paths from Aldelo Windows Registry and picks the best non-demo active DB."""
+    """Reads active database paths from Aldelo Windows Registry and picks the best non-demo active DB."""
+    profiles = _scan_aldelo_registry_profiles()
+    for p in profiles:
+        if p["exists"] and not p["is_demo"]:
+            return p["mdb_path"]
+    for p in profiles:
+        if p["exists"]:
+            return p["mdb_path"]
     candidates = []
     for val_name in ("Data Source", "DatabasePath", "DBPath"):
         for val in _iter_aldelo_registry_values(val_name):
@@ -329,7 +459,23 @@ def get_database_path() -> str:
     return DEFAULT_MDB_PATH
 
 def get_aldelo_registry_station_id() -> Optional[int]:
-    """Reads the active Station ID directly from Aldelo Windows Registry (HKCU, HKEY_USERS, or HKLM)."""
+    """
+    Reads the active Station ID paired with the winning active Aldelo database in Registry
+    (prioritizing active .ldb, HKCU/user hive, and matching the active DB path).
+    """
+    profiles = _scan_aldelo_registry_profiles()
+    # 1. Estación de la misma clave de registro que la BD activa (con .ldb o más reciente no-demo)
+    for p in profiles:
+        if p["exists"] and not p["is_demo"] and p["station_id"] is not None:
+            return p["station_id"]
+    # 2. Cualquier perfil de usuario (HKCU / HKEY_USERS) con StationID válido
+    for p in profiles:
+        if p["is_user_hive"] and p["station_id"] is not None:
+            return p["station_id"]
+    # 3. Fallback general
+    for p in profiles:
+        if p["station_id"] is not None:
+            return p["station_id"]
     for val_name in ("Station ID", "StationID", "Station"):
         for val in _iter_aldelo_registry_values(val_name):
             try:

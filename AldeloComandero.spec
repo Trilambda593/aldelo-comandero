@@ -28,6 +28,7 @@ a = Analysis(
         'starlette',
         'starlette.routing',
         'starlette.middleware',
+        'starlette.middleware.gzip',
         'win32com',
         'win32com.client',
         'pythoncom',

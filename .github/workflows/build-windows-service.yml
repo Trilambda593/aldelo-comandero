@@ -1,0 +1,56 @@
+name: Build Aldelo Windows Service EXE
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'backend/**'
+      - 'static/**'
+      - 'start.py'
+      - 'installer.py'
+      - 'config.json'
+      - 'AldeloComandero.spec'
+      - 'installer.spec'
+      - '.github/workflows/build-windows-service.yml'
+  workflow_dispatch:
+
+jobs:
+  build-windows-exe:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up Python 3.11 (32-bit para compatibilidad total con Access Jet/ACE OLEDB)
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          architecture: 'x86'
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install fastapi uvicorn pydantic pywin32 pillow pyinstaller
+
+      - name: Build AldeloComandero.exe
+        run: |
+          pyinstaller --clean -y AldeloComandero.spec
+
+      - name: Build InstaladorServicioAldelo.exe
+        run: |
+          pyinstaller --clean -y installer.spec
+
+      - name: Prepare release folder
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Path win-out -Force | Out-Null
+          Copy-Item dist\InstaladorServicioAldelo.exe win-out\InstaladorServicioAldelo.exe
+          Copy-Item dist\AldeloComandero.exe win-out\AldeloComandero.exe
+          Get-ChildItem win-out | Select-Object Name, @{Name="MB";Expression={[math]::Round($_.Length/1MB,2)}}
+
+      - name: Upload Windows Service EXEs
+        uses: actions/upload-artifact@v4
+        with:
+          name: Aldelo-Windows-Service
+          path: win-out/
+          retention-days: 90
