@@ -6008,3 +6008,110 @@ body.mobile-mode .notify-modal-card {
   width: 94% !important;
   max-width: 380px !important;
 }
+
+
+/* =======================================================
+   ACCESIBILIDAD: TAMAÑO DE LETRA (NORMAL / GRANDE / EXTRA GRANDE)
+   Configurado por dispositivo en Oficina (localStorage)
+   ======================================================= */
+
+/* --- MODO GRANDE (120%) --- */
+body.font-large .pos-mat-btn .mat-label {
+  font-size: 18px !important;
+}
+body.font-large .categories-panel {
+  width: 220px !important;
+  min-width: 220px !important;
+  max-width: 220px !important;
+  grid-auto-rows: 52px !important;
+}
+body.font-large .cat-btn {
+  height: 52px !important;
+  font-size: 13px !important;
+  padding: 4px !important;
+}
+body.font-large .cat-btn span {
+  font-size: 13px !important;
+  line-height: 1.15 !important;
+}
+body.font-large .products-panel.pos-fixed-grid {
+  grid-template-columns: repeat(3, minmax(0, 1fr)) !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(66px, auto) !important;
+  gap: 6px !important;
+}
+body.font-large .product-card {
+  min-height: 66px !important;
+  padding: 5px 6px !important;
+}
+body.font-large .product-name {
+  font-size: 14.5px !important;
+  line-height: 1.18 !important;
+}
+body.font-large .ticket-header-title,
+body.font-large .ticket-totals-area {
+  font-size: 16px !important;
+}
+body.font-large .ticket-row-main {
+  font-size: 15px !important;
+  line-height: 1.25 !important;
+}
+body.font-large .ticket-modifier-item {
+  font-size: 13px !important;
+}
+body.font-large .ticket-actions-bar button,
+body.font-large .recall-top-btn,
+body.font-large .table-card {
+  font-size: 15px !important;
+}
+
+/* --- MODO EXTRA GRANDE (135%) --- */
+body.font-xlarge .pos-mat-btn .mat-label {
+  font-size: 20px !important;
+}
+body.font-xlarge .categories-panel {
+  width: 235px !important;
+  min-width: 235px !important;
+  max-width: 235px !important;
+  grid-template-columns: 1fr !important;
+  grid-auto-rows: 56px !important;
+}
+body.font-xlarge .cat-btn {
+  height: 56px !important;
+  font-size: 15px !important;
+  padding: 5px 8px !important;
+}
+body.font-xlarge .cat-btn span {
+  font-size: 15px !important;
+  line-height: 1.15 !important;
+}
+body.font-xlarge .products-panel.pos-fixed-grid {
+  grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
+  grid-template-rows: none !important;
+  grid-auto-rows: minmax(80px, auto) !important;
+  gap: 8px !important;
+}
+body.font-xlarge .product-card {
+  min-height: 80px !important;
+  padding: 6px 8px !important;
+}
+body.font-xlarge .product-name {
+  font-size: 17px !important;
+  line-height: 1.2 !important;
+}
+body.font-xlarge .ticket-header-title,
+body.font-xlarge .ticket-totals-area {
+  font-size: 18px !important;
+}
+body.font-xlarge .ticket-row-main {
+  font-size: 17px !important;
+  line-height: 1.28 !important;
+}
+body.font-xlarge .ticket-modifier-item {
+  font-size: 14.5px !important;
+}
+body.font-xlarge .ticket-actions-bar button,
+body.font-xlarge .recall-top-btn,
+body.font-xlarge .table-card {
+  font-size: 17px !important;
+}

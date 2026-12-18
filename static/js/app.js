@@ -44,14 +44,47 @@ const app = {
   // Mobile Mode state (per-device via localStorage, toggled in Oficina)
   mobileMode: false,
   mobileOrderTab: "menu", // "menu" | "ticket" | "actions"
+  fontSizeMode: "normal", // "normal" | "large" | "xlarge"
   
   init() {
     this.mobileMode = (localStorage.getItem('aldelo_mobile_mode') === '1');
+    this.fontSizeMode = localStorage.getItem('aldelo_font_size') || 'normal';
     this.applyMobileMode();
+    this.applyFontSize();
     this.updateClock();
     setInterval(() => this.updateClock(), 1000);
     this.checkNetworkInfo();
     this.setupKeyboard();
+  },
+
+  applyFontSize() {
+    const valid = ['normal', 'large', 'xlarge'];
+    const mode = valid.includes(this.fontSizeMode) ? this.fontSizeMode : 'normal';
+    this.fontSizeMode = mode;
+    document.body.classList.remove('font-large', 'font-xlarge');
+    if (mode === 'large') document.body.classList.add('font-large');
+    if (mode === 'xlarge') document.body.classList.add('font-xlarge');
+
+    valid.forEach(m => {
+      const btn = document.getElementById(`bo-font-${m}`);
+      if (!btn) return;
+      if (m === mode) {
+        btn.style.background = '#16a34a';
+        btn.style.color = '#ffffff';
+      } else {
+        btn.style.background = '#ffffff';
+        btn.style.color = '#0f172a';
+      }
+    });
+  },
+
+  setFontSizeFromBo(mode) {
+    const valid = ['normal', 'large', 'xlarge'];
+    this.fontSizeMode = valid.includes(mode) ? mode : 'normal';
+    localStorage.setItem('aldelo_font_size', this.fontSizeMode);
+    this.applyFontSize();
+    const labels = { normal: 'Normal (100%)', large: 'Grande (120%)', xlarge: 'Extra Grande (135%)' };
+    this.showToast(`🔎 Tamaño de letra: ${labels[this.fontSizeMode]}`);
   },
 
   applyMobileMode() {
@@ -244,6 +277,7 @@ const app = {
       if (chk) chk.checked = !!this.uiButtons[key];
     });
     this.applyMobileMode();
+    this.applyFontSize();
   },
 
   setBoUiButtonsPreset(preset) {

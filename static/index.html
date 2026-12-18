@@ -286,6 +286,19 @@
             </label>
           </div>
 
+          <!-- TAMAÑO DE LETRA (SOLO ESTE DISPOSITIVO) -->
+          <div style="border: 2px solid #16a34a; padding: 14px 18px; border-radius: 6px; background: #f0fdf4; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
+            <div>
+              <h3 style="margin: 0; font-size: 16px; color: #15803d;">🔎 Tamaño de Letra (Accesibilidad / Lectura Fácil)</h3>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #334155;">Aumenta el tamaño de letra de platos, categorías, mesas y ticket solo en este dispositivo, ajustando columnas automáticamente para no dañar el orden.</p>
+            </div>
+            <div style="display: inline-flex; gap: 8px; flex-wrap: wrap;" id="bo-font-size-group">
+              <button type="button" id="bo-font-normal" onclick="app.setFontSizeFromBo('normal')" style="padding: 8px 14px; border-radius: 8px; border: 2px solid #16a34a; background: #fff; color: #0f172a; font-weight: 800; font-size: 13px; cursor: pointer;">Normal (100%)</button>
+              <button type="button" id="bo-font-large" onclick="app.setFontSizeFromBo('large')" style="padding: 8px 14px; border-radius: 8px; border: 2px solid #16a34a; background: #fff; color: #0f172a; font-weight: 800; font-size: 14px; cursor: pointer;">Grande (120%)</button>
+              <button type="button" id="bo-font-xlarge" onclick="app.setFontSizeFromBo('xlarge')" style="padding: 8px 14px; border-radius: 8px; border: 2px solid #16a34a; background: #fff; color: #0f172a; font-weight: 800; font-size: 15px; cursor: pointer;">Extra Grande (135%)</button>
+            </div>
+          </div>
+
           <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 14px; flex-wrap: wrap; gap: 10px;">
               <div>
