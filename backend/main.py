@@ -1,7 +1,10 @@
 import os
 import socket
+import time
+import threading
+import hashlib
 from typing import List, Optional, Dict, Any
-from fastapi import FastAPI, HTTPException, Query
+from fastapi import FastAPI, HTTPException, Query, Header
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.staticfiles import StaticFiles
 from fastapi.responses import FileResponse, RedirectResponse
@@ -622,12 +625,69 @@ def set_order_customer_name(order_id: int, req: CustomerNameRequest):
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
+_order_dedup_lock = threading.Lock()
+_order_idempotency_cache: Dict[str, Dict[str, Any]] = {}
+_order_signature_cache: Dict[str, Dict[str, Any]] = {}
+_IDEMPOTENCY_TTL_SEC = 180.0
+_SIGNATURE_TTL_SEC = 6.0
+
+
+def _prune_dedup_caches(now_ts: float):
+    for k in [k for k, v in _order_idempotency_cache.items() if now_ts - v["ts"] > _IDEMPOTENCY_TTL_SEC]:
+        _order_idempotency_cache.pop(k, None)
+    for k in [k for k, v in _order_signature_cache.items() if now_ts - v["ts"] > _SIGNATURE_TTL_SEC]:
+        _order_signature_cache.pop(k, None)
+
+
+def _compute_order_signature(req: CreateOrderRequest, items_dict: List[Dict[str, Any]]) -> str:
+    raw = json.dumps(
+        {
+            "order_id": req.order_id,
+            "table_id": req.table_id,
+            "employee_id": req.employee_id,
+            "guests": req.guests,
+            "items": items_dict,
+        },
+        sort_keys=True,
+        ensure_ascii=False,
+    )
+    return hashlib.sha256(raw.encode("utf-8")).hexdigest()
+
+
 @app.post("/api/orders")
-def post_order(req: CreateOrderRequest):
+def post_order(
+    req: CreateOrderRequest,
+    x_idempotency_key: Optional[str] = Header(default=None, alias="X-Idempotency-Key"),
+):
     if not req.items:
         raise HTTPException(status_code=400, detail="La orden no contiene ningún ítem")
+
+    items_dict = [it.dict() for it in req.items]
+    idem_key = (x_idempotency_key or "").strip()
+    sig_key = _compute_order_signature(req, items_dict)
+
+    # Protección atómica contra doble comanda por doble clic o reintento de Wi-Fi
+    with _order_dedup_lock:
+        now_ts = time.time()
+        _prune_dedup_caches(now_ts)
+
+        if idem_key and idem_key in _order_idempotency_cache:
+            cached = _order_idempotency_cache[idem_key]
+            if cached.get("response") is not None:
+                return cached["response"]
+            raise HTTPException(status_code=409, detail="Comanda en proceso, espere un momento")
+
+        if sig_key in _order_signature_cache:
+            cached = _order_signature_cache[sig_key]
+            if cached.get("response") is not None:
+                return cached["response"]
+            raise HTTPException(status_code=409, detail="Comanda duplicada detectada en curso")
+
+        if idem_key:
+            _order_idempotency_cache[idem_key] = {"ts": now_ts, "response": None}
+        _order_signature_cache[sig_key] = {"ts": now_ts, "response": None}
+
     try:
-        items_dict = [it.dict() for it in req.items]
         if req.order_id:
             res = db.add_items_to_order(req.order_id, items_dict)
             if req.customer_name is not None:
@@ -666,8 +726,19 @@ def post_order(req: CreateOrderRequest):
         except Exception as pe:
             print(f"Non-fatal printer error: {pe}")
 
+        with _order_dedup_lock:
+            done_ts = time.time()
+            if idem_key:
+                _order_idempotency_cache[idem_key] = {"ts": done_ts, "response": res}
+            _order_signature_cache[sig_key] = {"ts": done_ts, "response": res}
+
         return res
     except Exception as e:
+        with _order_dedup_lock:
+            if idem_key and _order_idempotency_cache.get(idem_key, {}).get("response") is None:
+                _order_idempotency_cache.pop(idem_key, None)
+            if _order_signature_cache.get(sig_key, {}).get("response") is None:
+                _order_signature_cache.pop(sig_key, None)
         raise HTTPException(status_code=500, detail=str(e))
 
 if __name__ == "__main__":

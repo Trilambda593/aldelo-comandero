@@ -1468,9 +1468,16 @@ def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[
         rs_h.Fields("SalesTaxAmountUsed").Value = tax_amount
         rs_h.Fields("AmountDue").Value = total_due
         rs_h.Fields("ParentOrderID").Value = int(now.strftime("%H%M%S")) # unique order tracking number
-        rs_h.Fields("Kitchen1AlreadyPrinted").Value = False # Kitchen needs to print this!
-        rs_h.Fields("Kitchen2AlreadyPrinted").Value = False
-        rs_h.Fields("BarAlreadyPrinted").Value = False
+        # El comandero imprime directamente a cocina/bar; marcar como ya impresas para que
+        # Aldelo POS en la PC Host NO vuelva a imprimir una doble comanda al abrir/editar la mesa.
+        rs_h.Fields("Kitchen1AlreadyPrinted").Value = True
+        rs_h.Fields("Kitchen2AlreadyPrinted").Value = True
+        rs_h.Fields("BarAlreadyPrinted").Value = True
+        for extra_col in ("Kitchen3AlreadyPrinted", "Kitchen4AlreadyPrinted", "Kitchen5AlreadyPrinted", "Kitchen6AlreadyPrinted"):
+            try:
+                rs_h.Fields(extra_col).Value = True
+            except Exception:
+                pass
         rs_h.Fields("RowGUID").Value = f"{{{str(uuid.uuid4()).upper()}}}"
         rs_h.Update()
         order_id = int(rs_h.Fields("OrderID").Value)
@@ -1578,9 +1585,15 @@ def add_items_to_order(order_id: int, new_items: List[Dict[str, Any]]):
             rs_h.Fields("SubTotal").Value = subtotal
             rs_h.Fields("SalesTaxAmountUsed").Value = tax_amount
             rs_h.Fields("AmountDue").Value = total_due
-            rs_h.Fields("Kitchen1AlreadyPrinted").Value = False
-            rs_h.Fields("Kitchen2AlreadyPrinted").Value = False
-            rs_h.Fields("BarAlreadyPrinted").Value = False
+            # Mantener marcados como impresos porque el comandero imprime los nuevos ítems directamente
+            rs_h.Fields("Kitchen1AlreadyPrinted").Value = True
+            rs_h.Fields("Kitchen2AlreadyPrinted").Value = True
+            rs_h.Fields("BarAlreadyPrinted").Value = True
+            for extra_col in ("Kitchen3AlreadyPrinted", "Kitchen4AlreadyPrinted", "Kitchen5AlreadyPrinted", "Kitchen6AlreadyPrinted"):
+                try:
+                    rs_h.Fields(extra_col).Value = True
+                except Exception:
+                    pass
             rs_h.Update()
         rs_h.Close()
 

@@ -4047,9 +4047,9 @@ const app = {
         const result = await res.json();
 
         if (isChain) {
-          this.showToast(`¡Comanda enviada a cocina! Continúe agregando platos.`);
-          this.orderItems = [];
-          this.updateTicket();
+          this.showToast(`¡Comanda #${result.order_id} enviada a cocina! Continúe agregando platos.`);
+          this.currentOrderId = result.order_id;
+          await this.openExistingOrder(result.order_id);
         } else {
           this.showToast(`Comanda #${result.order_id} enviada (Mesa ${this.selectedTable.number})`);
           this.orderItems = [];
