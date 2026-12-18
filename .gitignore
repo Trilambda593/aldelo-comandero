@@ -21,3 +21,8 @@ env/
 venv/
 .idea/
 .vscode/
+
+# Android generated web assets (copied from static/ during Gradle build)
+android-app/app/src/main/assets/static/
+android-app/.gradle/
+android-app/app/build/

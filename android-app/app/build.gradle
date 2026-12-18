@@ -10,8 +10,8 @@ android {
         applicationId "com.aldelo.comandero"
         minSdk 21
         targetSdk 34
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "2.0"
     }
 
     buildTypes {
@@ -27,6 +27,15 @@ android {
     }
 }
 
+// Empaqueta automáticamente ../static dentro de assets/static antes de compilar el APK
+tasks.register('syncWebAssets', Sync) {
+    from rootProject.file('../static')
+    into file('src/main/assets/static')
+}
+
+preBuild.dependsOn(tasks.named('syncWebAssets'))
+
 dependencies {
     implementation 'androidx.appcompat:appcompat:1.6.1'
+    implementation 'androidx.webkit:webkit:1.10.0'
 }
