@@ -5,8 +5,28 @@ import json
 import subprocess
 import webbrowser
 
+# Si arranca como servicio (--service), ocultar y desconectar la consola inmediatamente
+# para que nunca aparezca una ventana negra que los cajeros puedan cerrar por accidente.
+if sys.platform.startswith("win") and "--service" in sys.argv:
+    try:
+        import ctypes
+        hwnd = ctypes.windll.kernel32.GetConsoleWindow()
+        if hwnd:
+            ctypes.windll.user32.ShowWindow(hwnd, 0)  # SW_HIDE
+        ctypes.windll.kernel32.FreeConsole()
+    except Exception:
+        pass
+    try:
+        log_dir = os.path.dirname(sys.executable) if getattr(sys, "frozen", False) else os.path.dirname(os.path.abspath(__file__))
+        log_file = open(os.path.join(log_dir, "service.log"), "a", encoding="utf-8", buffering=1)
+        sys.stdout = log_file
+        sys.stderr = log_file
+    except Exception:
+        sys.stdout = open(os.devnull, "w")
+        sys.stderr = open(os.devnull, "w")
+
 # Force UTF-8 on Windows console output to prevent cp1252 / cp850 UnicodeEncodeError
-if sys.platform.startswith("win"):
+if sys.platform.startswith("win") and "--service" not in sys.argv:
     try:
         sys.stdout.reconfigure(encoding="utf-8", errors="replace")
         sys.stderr.reconfigure(encoding="utf-8", errors="replace")
@@ -189,9 +209,9 @@ def main():
 
     db_path, db_origin = check_or_configure_database()
 
-    # If running as background service, start immediately with minimal logging
+    # If running as background service, start immediately with minimal logging (no TTY colors)
     if is_service_mode:
-        uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning")
+        uvicorn.run(app, host="0.0.0.0", port=port, log_level="warning", use_colors=False, access_log=False)
         return
 
     # Port conflict resolution if not Aldelo bridge

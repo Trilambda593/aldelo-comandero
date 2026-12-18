@@ -276,7 +276,6 @@ def main():
     cfg = {
         "database_path": detected_db or "",
         "auto_registry": True,
-        "station_id": 1,
         "port": 8000
     }
 
@@ -324,14 +323,23 @@ def main():
         run_cmd(f'icacls "{db_dir}" /grant "SYSTEM:(OI)(CI)F" /C /Q', "Permisos carpeta BD")
     print("       Red privada y permisos de sistema configurados correctamente.")
 
-    # 6. Registrar Servicio en el Programador de Tareas (Task Scheduler)
+    # 6. Crear lanzador 100% silencioso (sin ventana negra) y registrar Servicio en Task Scheduler
     # IMPORTANTE: Se registra con el USUARIO REAL de Windows (LogonType Interactive, RunLevel Highest)
     # para que tenga acceso directo a HKCU de Aldelo (Base de datos + Estacion ID),
-    # unidades de red mapeadas (Z:\), carpetas compartidas (\\SERVIDOR\...) e impresoras de red.
-    print(" [6/7] Registrando Servicio de inicio automatico con Windows...")
+    # unidades de red mapeadas (Z:\), carpetas compartidas (\\SERVIDOR\...) e impresoras de red,
+    # pero lanzado via wscript.exe + VBS (SW_HIDE = 0) para que JAMAS muestre ventana negra.
+    print(" [6/7] Registrando Servicio oculto de inicio automatico con Windows...")
+    vbs_launcher = os.path.join(target_dir, "iniciar_servicio_oculto.vbs")
+    with open(vbs_launcher, "w", encoding="utf-8") as vf:
+        vf.write(
+            'Set WshShell = CreateObject("WScript.Shell")\n'
+            f'WshShell.CurrentDirectory = "{target_dir}"\n'
+            f'WshShell.Run """{target_exe}"" --service", 0, False\n'
+        )
+
     ps_task_cmd = f"""
     $currentUser = [System.Security.Principal.WindowsIdentity]::GetCurrent().Name
-    $action = New-ScheduledTaskAction -Execute '{target_exe}' -Argument '--service' -WorkingDirectory '{target_dir}'
+    $action = New-ScheduledTaskAction -Execute 'wscript.exe' -Argument '//B "{vbs_launcher}"' -WorkingDirectory '{target_dir}'
     $triggerLogon = New-ScheduledTaskTrigger -AtLogOn -User $currentUser
     $principal = New-ScheduledTaskPrincipal -UserId $currentUser -LogonType Interactive -RunLevel Highest
     $settings = New-ScheduledTaskSettingsSet -AllowStartIfOnBatteries -DontStopIfGoingOnBatteries -ExecutionTimeLimit ([TimeSpan]::Zero) -RestartCount 3 -RestartInterval (New-TimeSpan -Minutes 1) -MultipleInstances IgnoreNew
