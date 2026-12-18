@@ -1,8 +1,8 @@
 {
-  "name": "Aldelo POS - Comandero",
-  "short_name": "Aldelo POS",
+  "name": "POS T",
+  "short_name": "POS T",
   "id": "/",
-  "description": "Comandero Móvil Aldelo POS",
+  "description": "POS T - Comandero Móvil",
   "start_url": "/",
   "scope": "/",
   "display": "standalone",

@@ -31,15 +31,15 @@ jobs:
         working-directory: android-app
         run: gradle assembleDebug --no-daemon
 
-      - name: Rename APK to Aldelo.apk
+      - name: Rename APK to POS-T.apk
         run: |
           mkdir -p apk-out
-          cp android-app/app/build/outputs/apk/debug/app-debug.apk apk-out/Aldelo.apk
-          ls -lh apk-out/Aldelo.apk
+          cp android-app/app/build/outputs/apk/debug/app-debug.apk apk-out/POS-T.apk
+          ls -lh apk-out/POS-T.apk
 
-      - name: Upload Aldelo.apk Artifact
+      - name: Upload POS-T.apk Artifact
         uses: actions/upload-artifact@v4
         with:
-          name: Aldelo-APK
-          path: apk-out/Aldelo.apk
+          name: POS-T-APK
+          path: apk-out/POS-T.apk
           retention-days: 90
