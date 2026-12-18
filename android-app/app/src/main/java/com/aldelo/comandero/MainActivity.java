@@ -213,7 +213,7 @@ public class MainActivity extends AppCompatActivity {
         layout.setPadding(pad, pad / 2, pad, pad / 2);
 
         TextView label = new TextView(this);
-        label.setText("IP o Host del microservicio / servidor Aldelo\n(Ejemplo: 192.168.100.7:8000 o pos-servidor:8000):");
+        label.setText("IP o Host del microservicio / servidor POS T\n(Ejemplo: 192.168.100.7:8000 o pos-servidor:8000):");
         label.setTextSize(14);
         layout.addView(label);
 
@@ -224,7 +224,7 @@ public class MainActivity extends AppCompatActivity {
         layout.addView(input);
 
         AlertDialog.Builder builder = new AlertDialog.Builder(this)
-                .setTitle("Servidor Aldelo (API)")
+                .setTitle("Servidor POS T (API)")
                 .setView(layout)
                 .setCancelable(!isFirstRun)
                 .setPositiveButton("Guardar y Sincronizar", (dialog, which) -> {

@@ -100,9 +100,9 @@
       
       <div class="bo-titlebar">
         <div>
-          <h2 id="bo-title-header">Ajustes de Estación (Aldelo Back Office)</h2>
+          <h2 id="bo-title-header">Ajustes de Estación (POS T Back Office)</h2>
           <div style="font-size: 13px; color: #444; margin-top: 4px; display: flex; align-items: center; gap: 8px;">
-            <label for="bo-select-station" style="font-weight: bold;">Estación Aldelo:</label>
+            <label for="bo-select-station" style="font-weight: bold;">Estación POS T:</label>
             <select id="bo-select-station" class="bo-select" style="padding: 3px 8px; font-weight: bold; border-radius: 4px; border: 1px solid #7f9db9;" onchange="app.changeBoStation(this.value)">
               <!-- Populated dynamically -->
             </select>
@@ -166,7 +166,7 @@
 
           <div style="font-size: 13px; color: #333; background: #f0f7ff; padding: 10px 14px; border: 1px dashed #7f9db9; border-radius: 4px; display: flex; align-items: center; justify-content: space-between;">
             <div>
-              🧾 <strong>Recibos y Pre-Cuentas:</strong> Al presionar <em>"Imprimir Cuenta"</em> en la orden o mesa, el ticket se emite por esta impresora asignada en Aldelo.
+              🧾 <strong>Recibos y Pre-Cuentas:</strong> Al presionar <em>"Imprimir Cuenta"</em> en la orden o mesa, el ticket se emite por esta impresora asignada en POS T.
             </div>
             <button type="button" class="bo-btn" style="background: #0066cc; color: #fff; padding: 6px 14px; font-size: 12px; border-radius: 4px; cursor: pointer;" onclick="app.testReceiptPrinter()">Probar Recibo</button>
           </div>
@@ -185,7 +185,7 @@
             <div class="bo-grid-row bo-grid-header">
               <label># Cocina / Título</label>
               <label>Impresora</label>
-              <label>Tipo (Preset Oficial Aldelo)</label>
+              <label>Tipo (Preset Oficial POS T)</label>
             </div>
 
             <!-- #1 Cocina -->
@@ -249,7 +249,7 @@
             </div>
 
             <div style="font-size: 13px; color: #555; margin-top: 14px; background: #fdfdfd; padding: 10px; border: 1px dashed #bbb; border-radius: 4px;">
-              💡 <strong>Nota del Sistema:</strong> Cualquier cambio guardado aquí se sincroniza directamente en la tabla <code>StationSettings</code> de tu base de datos de Aldelo.
+              💡 <strong>Nota del Sistema:</strong> Cualquier cambio guardado aquí se sincroniza directamente en la tabla <code>StationSettings</code> de tu base de datos de POS T.
             </div>
           </div>
 
@@ -303,7 +303,7 @@
           <div style="border: 2px solid #7c3aed; padding: 14px 18px; border-radius: 6px; background: #f5f3ff; margin-bottom: 14px; display: flex; justify-content: space-between; align-items: center; flex-wrap: wrap; gap: 12px;">
             <div style="flex: 1; min-width: 240px;">
               <h3 style="margin: 0; font-size: 16px; color: #6d28d9;">🖨️ Impresora de Precuenta de esta Tablet</h3>
-              <p style="margin: 4px 0 0; font-size: 12px; color: #334155;">Elige qué impresora (local o compartida en la PC Caja) usará <b>solo este dispositivo</b> al imprimir precuentas, sin modificar la configuración de Aldelo ni de otras tablets.</p>
+              <p style="margin: 4px 0 0; font-size: 12px; color: #334155;">Elige qué impresora (local o compartida en la PC Caja) usará <b>solo este dispositivo</b> al imprimir precuentas, sin modificar la configuración de POS T ni de otras tablets.</p>
             </div>
             <div style="display: inline-flex; align-items: center; gap: 8px; flex-wrap: wrap;">
               <select id="bo-device-receipt-printer" onchange="app.setDeviceReceiptPrinterFromBo(this.value)" style="padding: 8px 10px; border-radius: 8px; border: 2px solid #7c3aed; background: #fff; color: #0f172a; font-weight: 700; font-size: 13px; min-width: 220px; max-width: 320px;">
@@ -355,8 +355,8 @@
           <div style="border: 2px solid #7f9db9; padding: 16px 20px; border-radius: 4px; background: #fff; margin-bottom: 12px;">
             <div style="display: flex; justify-content: space-between; align-items: center; margin-bottom: 12px; flex-wrap: wrap; gap: 10px;">
               <div>
-                <h3 style="margin: 0; font-size: 16px; color: #003366;">🗄️ Base de Datos Activa de Aldelo</h3>
-                <p style="margin: 4px 0 0; font-size: 12px; color: #555;">Normalmente se sincroniza automáticamente con la base abierta en Aldelo POS. Si esta PC tiene varias bases, puedes elegirla aquí.</p>
+                <h3 style="margin: 0; font-size: 16px; color: #003366;">🗄️ Base de Datos Activa de POS T</h3>
+                <p style="margin: 4px 0 0; font-size: 12px; color: #555;">Normalmente se sincroniza automáticamente con la base abierta en POS T. Si esta PC tiene varias bases, puedes elegirla aquí.</p>
               </div>
               <button type="button" class="bo-btn" style="padding: 6px 12px; font-size: 12px; background: #e0f2fe; color: #0369a1; border: 1px solid #38bdf8;" onclick="app.loadBoDatabases()">🔄 Actualizar lista</button>
             </div>
@@ -373,7 +373,7 @@
 
             <div style="margin-bottom: 14px;">
               <label style="display: block; font-size: 13px; font-weight: 700; color: #1e293b; margin-bottom: 6px;">O escribir ruta exacta (.mdb local o red \\SERVIDOR\...):</label>
-              <input type="text" id="bo-db-manual-path" class="bo-input" placeholder="Ej: C:\ProgramData\Aldelo\...\MiBase.mdb o \\SERVIDOR\Aldelo\MiBase.mdb" style="width: 100%; padding: 8px 10px; font-size: 13px; box-sizing: border-box;">
+              <input type="text" id="bo-db-manual-path" class="bo-input" placeholder="Ej: C:\ProgramData\...\MiBase.mdb o \\SERVIDOR\Compartido\MiBase.mdb" style="width: 100%; padding: 8px 10px; font-size: 13px; box-sizing: border-box;">
             </div>
 
             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
@@ -386,7 +386,7 @@
         <!-- ================= PANEL 5: PLACEHOLDER OTRAS PESTAÑAS ================= -->
         <div id="bo-panel-placeholder" style="display: none; padding: 40px; text-align: center; color: #666;">
           <h3 id="bo-placeholder-title" style="color: #333; margin-bottom: 8px;">Configuración de Estación</h3>
-          <p id="bo-placeholder-desc" style="font-size: 14px;">Esta opción está administrada directamente desde Aldelo For Restaurants POS.</p>
+          <p id="bo-placeholder-desc" style="font-size: 14px;">Esta opción está administrada directamente desde POS T.</p>
         </div>
 
         <!-- BOTONES INFERIORES IDÉNTICOS A FOTO ALDELO -->
@@ -697,7 +697,7 @@
   <section id="screen-pin" class="screen">
     <div class="pos-topbar">
       <div class="pos-title-badge">
-        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;">ALDELO POS</span>
+        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;"><img src="/static/img/truebit_logo.png" alt="POS T" class="pos-logo-img"></span>
         <span class="pos-status-text" id="pin-sub-header">Código de Seguridad</span>
       </div>
       <button class="room-tab-btn" style="background: #37474f; font-size: 13px;" onclick="app.goHome()">🏠 Cancelar</button>
@@ -738,7 +738,7 @@
   <section id="screen-tables" class="screen">
     <div class="pos-topbar">
       <div class="pos-title-badge">
-        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;">ALDELO POS</span>
+        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;"><img src="/static/img/truebit_logo.png" alt="POS T" class="pos-logo-img"></span>
         <span class="pos-status-text" id="tables-screen-title">Seleccione Número de Mesa</span>
       </div>
       <div style="display: flex; align-items: center; gap: 10px;">
@@ -845,7 +845,7 @@
   <section id="screen-order" class="screen">
     <div class="pos-topbar">
       <div class="pos-title-badge">
-        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;">ALDELO POS</span>
+        <span class="pos-logo" onclick="app.goHome()" style="cursor: pointer;"><img src="/static/img/truebit_logo.png" alt="POS T" class="pos-logo-img"></span>
         <span class="pos-status-text" id="order-screen-table-status">Mesa Activa</span>
       </div>
       <div style="display: flex; align-items: center; gap: 6px; flex-shrink: 0;">
@@ -988,7 +988,7 @@
         <span style="cursor: pointer; font-size: 24px;" onclick="app.closeCancelPinModal()">✕</span>
       </div>
       <div style="padding: 20px; display: flex; flex-direction: column; align-items: center;">
-        <div style="color: #bbb; margin-bottom: 12px; font-size: 14px; text-align: center;">Ingrese Código de Acceso Autorizado (Aldelo)</div>
+        <div style="color: #bbb; margin-bottom: 12px; font-size: 14px; text-align: center;">Ingrese Código de Acceso Autorizado (POS T)</div>
         <div class="pin-display-box" id="cancel-pin-display" style="border-color: #ff5252; margin-bottom: 20px;"></div>
         <div class="keypad-grid" style="max-width: 280px;">
           <button class="key-btn" onclick="app.cancelPinPress('7')">7</button>

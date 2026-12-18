@@ -6421,3 +6421,30 @@ body.font-xlarge #bo-device-receipt-printer {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
   }
 }
+
+
+/* =======================================================
+   BRANDING POS T / TRUEBIT EN BARRAS SUPERIORES
+   ======================================================= */
+.pos-logo {
+  background: transparent !important;
+  padding: 0 !important;
+  box-shadow: none !important;
+  border: none !important;
+  display: inline-flex !important;
+  align-items: center !important;
+  justify-content: center !important;
+}
+.pos-logo-img {
+  height: 34px !important;
+  width: auto !important;
+  max-width: 118px !important;
+  object-fit: contain !important;
+  display: block !important;
+}
+@media (max-width: 520px) {
+  .pos-logo-img {
+    height: 28px !important;
+    max-width: 92px !important;
+  }
+}

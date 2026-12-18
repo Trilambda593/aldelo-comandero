@@ -618,7 +618,7 @@ const app = {
         const titleEl = document.getElementById('bo-placeholder-title');
         const descEl = document.getElementById('bo-placeholder-desc');
         if (titleEl) titleEl.textContent = titles[tabName] || 'Ajustes de Impresora';
-        if (descEl) descEl.textContent = `Los parámetros para ${titles[tabName] || 'esta opción'} se configuran en la base de datos de Aldelo.`;
+        if (descEl) descEl.textContent = `Los parámetros para ${titles[tabName] || 'esta opción'} se configuran en la base de datos de POS T.`;
       }
     }
 
@@ -648,7 +648,7 @@ const app = {
       if (nameEl) nameEl.textContent = data.current_name || '(Sin detectar)';
       if (pathEl) pathEl.textContent = data.current_path || '-';
       if (badgeEl) {
-        badgeEl.textContent = data.manual_database_path ? 'Base Fija Manual' : 'Automática (Aldelo)';
+        badgeEl.textContent = data.manual_database_path ? 'Base Fija Manual' : 'Automática (POS T)';
         badgeEl.style.background = data.manual_database_path ? '#fef3c7' : '#dcfce7';
         badgeEl.style.color = data.manual_database_path ? '#92400e' : '#166534';
       }
@@ -740,7 +740,7 @@ const app = {
       // Update Back Office Title and active badge
       const titleHeader = document.getElementById('bo-title-header');
       if (titleHeader) {
-        titleHeader.textContent = `Ajustes de Estación - Estación ${data.selected_station_id} (Aldelo Back Office)`;
+        titleHeader.textContent = `Ajustes de Estación - Estación ${data.selected_station_id} (POS T Back Office)`;
       }
       const badge = document.getElementById('bo-station-badge');
       if (badge) {
@@ -892,12 +892,12 @@ const app = {
       });
       if (res.ok) {
         const resData = await res.json();
-        this.showToast(`Impresoras guardadas en Aldelo (Estación ${resData.station_id || this.selectedBoStation})`);
+        this.showToast(`Impresoras guardadas en POS T (Estación ${resData.station_id || this.selectedBoStation})`);
       } else {
         this.showToast("Error al guardar impresoras", true);
       }
     } catch (e) {
-      this.showToast("Error al guardar en Aldelo", true);
+      this.showToast("Error al guardar en POS T", true);
     }
   },
 
@@ -940,7 +940,7 @@ const app = {
     } else if (this.currentBoMainTab === 'kitchen-bar') {
       await this.testBackOfficePrinter();
     } else {
-      this.showToast("Pestaña informativa de Aldelo");
+      this.showToast("Pestaña informativa de POS T");
     }
   },
 
@@ -4194,7 +4194,7 @@ const app = {
       this.deferredPwaPrompt.prompt();
       this.deferredPwaPrompt.userChoice.then((choiceResult) => {
         if (choiceResult.outcome === 'accepted') {
-          this.showToast("Instalando Aldelo POS...");
+          this.showToast("Instalando POS T...");
         }
         this.deferredPwaPrompt = null;
         const btn = document.getElementById('btn-install-pwa');
