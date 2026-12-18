@@ -341,6 +341,16 @@ def get_aldelo_registry_station_id() -> Optional[int]:
     return None
 
 def get_station_id() -> int:
+    # 0. Si el usuario fijó manualmente una estación en config.json, respetarla siempre
+    if os.path.exists(CONFIG_PATH):
+        try:
+            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                cfg = json.load(f)
+                if cfg.get("manual_station_id") is True and cfg.get("station_id"):
+                    return int(cfg["station_id"])
+        except Exception:
+            pass
+
     reg_st = get_aldelo_registry_station_id()
     if reg_st is not None and reg_st > 0:
         return reg_st

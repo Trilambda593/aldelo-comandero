@@ -64,7 +64,6 @@
     if (path === '/api/table-groups') return true;
     if (path === '/api/backoffice/ui-buttons') return true;
     if (path === '/api/auth/employees-summary') return true;
-    if (path === '/api/info') return true;
     return false;
   }
 
