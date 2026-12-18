@@ -85,13 +85,23 @@ body {
 }
 
 .home-logo-box {
-  background: #0050c8;
-  padding: 8px 32px;
-  border-radius: 4px;
+  background: #ffffff;
+  padding: 6px 18px;
+  border-radius: 10px;
   align-self: flex-start;
   margin-bottom: 16px;
-  box-shadow: 0 4px 14px rgba(0, 0, 0, 0.7);
-  clip-path: polygon(0 0, 95% 0, 100% 100%, 0 100%);
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.7);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+}
+
+.home-logo-img {
+  height: 54px;
+  width: auto;
+  max-width: 240px;
+  object-fit: contain;
+  display: block;
 }
 
 .home-logo-box h1 {
