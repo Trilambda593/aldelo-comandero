@@ -158,23 +158,25 @@
     pill.id = 'aldelo-net-pill';
     pill.style.cssText = [
       'position:fixed',
-      'bottom:10px',
-      'left:50px',
+      'top:4px',
+      'left:50%',
+      'transform:translateX(-50%)',
       'z-index:99999',
       'display:flex',
       'align-items:center',
-      'gap:6px',
-      'padding:4px 10px',
-      'border-radius:16px',
+      'gap:5px',
+      'padding:2px 9px',
+      'border-radius:14px',
       'font-family:sans-serif',
       'font-size:11px',
       'font-weight:600',
       'color:#e2e8f0',
-      'background:rgba(15,23,42,0.78)',
+      'background:rgba(15,23,42,0.82)',
       'border:1px solid rgba(148,163,184,0.35)',
       'cursor:pointer',
       'user-select:none',
-      'backdrop-filter:blur(4px)'
+      'backdrop-filter:blur(4px)',
+      'white-space:nowrap'
     ].join(';');
     pill.title = 'Toca para sincronizar el menú con el servidor';
     pill.innerHTML = '<span id="aldelo-net-dot" style="width:8px;height:8px;border-radius:50%;background:#22c55e;display:inline-block;"></span><span id="aldelo-net-text">Local OK</span>';

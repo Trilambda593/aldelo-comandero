@@ -6015,20 +6015,49 @@ body.mobile-mode .notify-modal-card {
    Configurado por dispositivo en Oficina (localStorage)
    ======================================================= */
 
+/* --- FIX RESPONSIVE TECLADO PIN Y ZONAS TÁCTILES EN MÓVIL --- */
+@media (max-width: 520px) {
+  #screen-pin .pin-screen-container,
+  #screen-guests .pin-screen-container {
+    width: 100% !important;
+    max-width: calc(100vw - 16px) !important;
+    padding: 10px 8px !important;
+    box-sizing: border-box !important;
+  }
+  #screen-pin .keypad-grid,
+  #screen-guests .keypad-grid {
+    width: 100% !important;
+    max-width: 340px !important;
+    gap: 8px !important;
+  }
+  #screen-pin .key-btn,
+  #screen-guests .key-btn {
+    min-width: 0 !important;
+    width: 100% !important;
+    min-height: 52px !important;
+  }
+}
+
+body.mobile-mode .products-panel {
+  min-width: 0 !important;
+}
+
 /* --- MODO GRANDE (120%) --- */
 body.font-large .pos-mat-btn .mat-label {
   font-size: 18px !important;
 }
-body.font-large .categories-panel {
+body.font-large:not(.mobile-mode) .categories-panel {
   width: 220px !important;
   min-width: 220px !important;
   max-width: 220px !important;
   grid-auto-rows: 52px !important;
 }
-body.font-large .cat-btn {
+body.font-large:not(.mobile-mode) .cat-btn {
   height: 52px !important;
+  min-height: 52px !important;
   font-size: 13px !important;
   padding: 4px !important;
+  overflow: hidden !important;
 }
 body.font-large .cat-btn span {
   font-size: 13px !important;
@@ -6064,26 +6093,37 @@ body.font-large .recall-top-btn,
 body.font-large .table-card {
   font-size: 15px !important;
 }
+body.font-large .ticket-cuentas-nav button,
+body.font-large .pos-topbar button,
+body.font-large #bo-device-receipt-printer {
+  min-height: 44px !important;
+}
 
 /* --- MODO EXTRA GRANDE (135%) --- */
 body.font-xlarge .pos-mat-btn .mat-label {
   font-size: 20px !important;
 }
-body.font-xlarge .categories-panel {
+body.font-xlarge:not(.mobile-mode) .categories-panel {
   width: 235px !important;
   min-width: 235px !important;
   max-width: 235px !important;
   grid-template-columns: 1fr !important;
-  grid-auto-rows: 56px !important;
+  grid-auto-rows: minmax(56px, auto) !important;
 }
-body.font-xlarge .cat-btn {
-  height: 56px !important;
+body.font-xlarge:not(.mobile-mode) .categories-panel .cat-btn {
+  grid-column: 1 / -1 !important;
+  grid-row: auto !important;
+  width: 100% !important;
+  height: auto !important;
+  min-height: 56px !important;
   font-size: 15px !important;
-  padding: 5px 8px !important;
+  padding: 6px 8px !important;
+  overflow: hidden !important;
 }
 body.font-xlarge .cat-btn span {
   font-size: 15px !important;
-  line-height: 1.15 !important;
+  line-height: 1.18 !important;
+  white-space: normal !important;
 }
 body.font-xlarge .products-panel.pos-fixed-grid {
   grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
@@ -6114,4 +6154,9 @@ body.font-xlarge .ticket-actions-bar button,
 body.font-xlarge .recall-top-btn,
 body.font-xlarge .table-card {
   font-size: 17px !important;
+}
+body.font-xlarge .ticket-cuentas-nav button,
+body.font-xlarge .pos-topbar button,
+body.font-xlarge #bo-device-receipt-printer {
+  min-height: 46px !important;
 }
