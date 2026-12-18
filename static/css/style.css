@@ -6177,17 +6177,30 @@ body.font-xlarge #bo-device-receipt-printer {
     overflow-x: hidden !important;
   }
 
-  /* 1. INICIO (#screen-home) en vertical: quitar celdas vacías y ordenar tarjetas grandes */
+  /* 1. INICIO (#screen-home) en vertical: botones centrados y anchos sin desbordar */
   #screen-home .home-container {
-    padding: 36px 16px 12px 16px !important;
+    padding: 36px 20px 16px 20px !important;
+    align-items: center !important;
+    justify-content: center !important;
+  }
+  #screen-home .home-left-grid-wrap {
+    align-items: center !important;
+    justify-content: flex-start !important;
+    width: 100% !important;
+  }
+  #screen-home .home-logo-box {
+    align-self: center !important;
+    margin-bottom: 24px !important;
   }
   #screen-home .home-pos-matrix {
-    display: grid !important;
-    grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
-    grid-template-rows: auto !important;
-    grid-auto-rows: minmax(130px, 160px) !important;
-    gap: 14px !important;
-    align-content: center !important;
+    display: flex !important;
+    flex-direction: column !important;
+    align-items: center !important;
+    justify-content: center !important;
+    width: 100% !important;
+    max-width: 440px !important;
+    margin: auto !important;
+    gap: 18px !important;
     max-height: none !important;
   }
   #screen-home .home-pos-matrix .btn-empty,
@@ -6197,12 +6210,27 @@ body.font-xlarge #bo-device-receipt-printer {
   #screen-home .pos-mat-btn {
     width: 100% !important;
     min-width: 0 !important;
+    min-height: 96px !important;
+    height: auto !important;
+    flex-direction: row !important;
+    justify-content: center !important;
+    align-items: center !important;
+    padding: 14px 20px !important;
+    gap: 16px !important;
     overflow: hidden !important;
+    box-sizing: border-box !important;
+  }
+  #screen-home .pos-mat-icon-img {
+    width: 52px !important;
+    height: 52px !important;
+    flex-shrink: 0 !important;
   }
   #screen-home .pos-mat-btn .mat-label {
-    max-width: 100% !important;
+    max-width: calc(100% - 76px) !important;
     white-space: normal !important;
     overflow-wrap: break-word !important;
+    text-align: left !important;
+    line-height: 1.2 !important;
   }
 
   /* 2. COMANDA (#screen-order) en vertical (cuando NO está en pestañas mobile-mode) */
@@ -6271,11 +6299,29 @@ body.font-xlarge #bo-device-receipt-printer {
     max-height: 66px !important;
   }
   body.font-xlarge:not(.mobile-mode) #screen-order .categories-panel .cat-btn {
-    height: 56px !important;
-    min-height: 56px !important;
+    height: 54px !important;
+    min-height: 54px !important;
+    max-width: none !important;
+    padding: 6px 14px !important;
   }
   body.font-xlarge:not(.mobile-mode) #screen-order .categories-panel .cat-btn span {
+    font-size: 15px !important;
+    white-space: nowrap !important;
+    overflow: visible !important;
+    text-overflow: clip !important;
+  }
+  body.font-xlarge #screen-order .product-card {
+    min-height: 76px !important;
+    height: auto !important;
+    padding: 8px 6px !important;
+    overflow: hidden !important;
+  }
+  body.font-xlarge #screen-order .product-name {
     font-size: 15.5px !important;
+    line-height: 1.18 !important;
+    max-width: 100% !important;
+    overflow-wrap: break-word !important;
+    word-break: break-word !important;
   }
 
   /* Productos: 100% ancho, min-width: 0 (corrige el min-width: 410px que rompía vertical!) */
@@ -6359,10 +6405,6 @@ body.font-xlarge #bo-device-receipt-printer {
 }
 
 @media (orientation: portrait) and (max-width: 520px) {
-  #screen-home .home-pos-matrix {
-    grid-template-columns: 1fr !important;
-    grid-auto-rows: minmax(105px, 125px) !important;
-  }
   body:not(.mobile-mode) #screen-order .products-panel.pos-fixed-grid,
   body:not(.mobile-mode) #screen-order .products-panel.portrait-flow {
     grid-template-columns: repeat(2, minmax(0, 1fr)) !important;
