@@ -727,14 +727,22 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
             else:
                 buf.extend(_enc(f"     - {m_name}\n"))
             
-    # 5. Totales e Impuesto
+    # 5. Totales, Servicio (10% / AutoGratuityPercent), Sobrecargo e Impuesto
     subtotal = float(order.get("subtotal", 0.0))
     tax = float(order.get("tax", 0.0))
+    surcharge = float(order.get("surcharge", 0.0))
+    service_charge = float(order.get("service_charge", 0.0))
+    gratuity_pct = float(order.get("gratuity_percent", 0.0))
     total = float(order.get("total", 0.0))
     tax_rate = float(order.get("tax_rate", store.get("sales_tax_rate", 15.0)))
     
     buf.extend(_enc("-" * WIDTH + "\n"))
     buf.extend(_enc(_two_col("Subtotal:", f"${subtotal:>8.2f}", WIDTH)))
+    if surcharge > 0:
+        buf.extend(_enc(_two_col("Recargo:", f"${surcharge:>8.2f}", WIDTH)))
+    if service_charge > 0:
+        srv_lbl = f"Servicio ({gratuity_pct:g}%):" if gratuity_pct > 0 else "Servicio:"
+        buf.extend(_enc(_two_col(srv_lbl, f"${service_charge:>8.2f}", WIDTH)))
     buf.extend(_enc(_two_col(f"IVA ({tax_rate:.1f}%):", f"${tax:>8.2f}", WIDTH)))
     buf.extend(_enc("=" * WIDTH + "\n"))
     buf.extend(BOLD_ON + DOUBLE_HEIGHT)

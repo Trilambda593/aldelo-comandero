@@ -1542,43 +1542,67 @@ def get_tax_rate():
 
 @with_db_lock
 def get_store_settings() -> Dict[str, Any]:
-    """Reads store profile and receipt settings directly from GeneralSettings in Aldelo Access database."""
+    """Reads store profile, tax, and auto-gratuity/service charge settings from GeneralSettings in Aldelo DB."""
     conn = get_connection()
     rs = win32com.client.Dispatch("ADODB.Recordset")
     settings = {
-        "restaurant_name": "ALDELO RESTAURANT",
+        "restaurant_name": "POS T RESTAURANT",
         "premise_address": "",
         "mailing_address": "",
         "phone_number": "",
         "sales_tax_rate": 15.0,
-        "guest_receipt_message": ""
+        "guest_receipt_message": "",
+        "auto_gratuity_percent": 0.0,
+        "auto_gratuity_min_guests": 0,
     }
     try:
-        rs.Open("SELECT RestaurantName, PremiseAddress, MailingAddress, PhoneNumber, SalesTaxRate, GuestReceiptMessage FROM GeneralSettings", conn)
+        rs.Open("SELECT TOP 1 * FROM GeneralSettings", conn)
         if not rs.EOF:
-            rname = rs.Fields("RestaurantName").Value
+            def _get(col):
+                try:
+                    return rs.Fields(col).Value
+                except Exception:
+                    return None
+
+            rname = _get("RestaurantName")
             if rname and str(rname).strip():
                 settings["restaurant_name"] = str(rname).strip()
-            
-            paddr = rs.Fields("PremiseAddress").Value
+
+            paddr = _get("PremiseAddress")
             if paddr and str(paddr).strip():
                 settings["premise_address"] = str(paddr).strip()
 
-            maddr = rs.Fields("MailingAddress").Value
+            maddr = _get("MailingAddress")
             if maddr and str(maddr).strip():
                 settings["mailing_address"] = str(maddr).strip()
 
-            phone = rs.Fields("PhoneNumber").Value
+            phone = _get("PhoneNumber")
             if phone and str(phone).strip():
                 settings["phone_number"] = str(phone).strip()
 
-            tax_val = rs.Fields("SalesTaxRate").Value
+            tax_val = _get("SalesTaxRate")
             if tax_val is not None:
                 settings["sales_tax_rate"] = float(tax_val)
 
-            gmsg = rs.Fields("GuestReceiptMessage").Value
+            gmsg = _get("GuestReceiptMessage")
             if gmsg and str(gmsg).strip():
                 settings["guest_receipt_message"] = str(gmsg).strip()
+
+            ag_pct = _get("AutoGratuityPercent")
+            if ag_pct is not None:
+                try:
+                    settings["auto_gratuity_percent"] = float(ag_pct)
+                except Exception:
+                    pass
+
+            for min_col in ("AutoGratuityMinGuests", "MinGuestForAutoGratuity", "AutoGratuityGuestCount"):
+                mg = _get(min_col)
+                if mg is not None:
+                    try:
+                        settings["auto_gratuity_min_guests"] = int(mg)
+                        break
+                    except Exception:
+                        pass
         rs.Close()
     except Exception as e:
         print(f"[get_store_settings] Note: {e}")
@@ -1625,6 +1649,15 @@ def create_order(table_id: int, employee_id: int, guests: int, items: List[Dict[
         rs_h.Fields("SubTotal").Value = subtotal
         rs_h.Fields("SalesTaxAmountUsed").Value = tax_amount
         rs_h.Fields("AmountDue").Value = total_due
+        # Aplicar recargo por servicio (AutoGratuityPercent de Aldelo, ej. 10%) si está configurado para Mesas
+        try:
+            store_cfg = get_store_settings()
+            ag_pct = float(store_cfg.get("auto_gratuity_percent", 0.0) or 0.0)
+            ag_min = int(store_cfg.get("auto_gratuity_min_guests", 0) or 0)
+            if ag_pct > 0 and (ag_min <= 0 or int(guests or 1) >= ag_min):
+                rs_h.Fields("GratuityPercent").Value = ag_pct
+        except Exception:
+            pass
         rs_h.Fields("ParentOrderID").Value = int(now.strftime("%H%M%S")) # unique order tracking number
         # El comandero imprime directamente a cocina/bar; marcar como ya impresas para que
         # Aldelo POS en la PC Host NO vuelva a imprimir una doble comanda al abrir/editar la mesa.
@@ -1956,8 +1989,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
     conn = get_connection()
     rs_h = win32com.client.Dispatch("ADODB.Recordset")
     rs_h.Open(f"""
-    SELECT oh.OrderID, oh.OrderDateTime, oh.OrderStatus, oh.OrderType, oh.DineInTableID, dt.DineInTableText, 
-           oh.StationID, oh.EmployeeID, ef.FirstName, ef.LastName, oh.GuestNumber, oh.SpecificCustomerName, oh.SubTotal, oh.SalesTaxRate, oh.SalesTaxAmountUsed, oh.AmountDue
+    SELECT oh.*, dt.DineInTableText, ef.FirstName, ef.LastName
     FROM ((OrderHeaders oh
     LEFT JOIN DineInTables dt ON oh.DineInTableID = dt.DineInTableID)
     LEFT JOIN EmployeeFiles ef ON oh.EmployeeID = ef.EmployeeID)
@@ -2001,6 +2033,32 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
     if tot == 0.0 and subtot > 0:
         tot = subtot + tax_amt
 
+    # Leer recargo por servicio (GratuityPercent / CashGratuity) y sobrecargo (SurchargeAmountUsed) igual que Aldelo/Facturador
+    def _opt_float(field_name: str) -> float:
+        try:
+            v = rs_h.Fields(field_name).Value
+            return float(v) if v is not None else 0.0
+        except Exception:
+            return 0.0
+
+    gratuity_pct = _opt_float("GratuityPercent")
+    cash_gratuity = _opt_float("CashGratuity")
+    surcharge_amt = round(_opt_float("SurchargeAmountUsed"), 2)
+    guests_val = int(rs_h.Fields("GuestNumber").Value or 1)
+
+    if gratuity_pct == 0.0 and cash_gratuity == 0.0 and otype_raw == "1":
+        try:
+            st_cfg = get_store_settings()
+            ag_pct = float(st_cfg.get("auto_gratuity_percent", 0.0) or 0.0)
+            ag_min = int(st_cfg.get("auto_gratuity_min_guests", 0) or 0)
+            if ag_pct > 0 and (ag_min <= 0 or guests_val >= ag_min):
+                gratuity_pct = ag_pct
+        except Exception:
+            pass
+
+    service_charge = round(cash_gratuity + (subtot * (gratuity_pct / 100.0)), 2)
+    total_with_service = round(tot + service_charge, 2)
+
     st_id = get_station_id()
     try:
         val_st = rs_h.Fields("StationID").Value
@@ -2041,11 +2099,14 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
         "waiter_id": int(rs_h.Fields("EmployeeID").Value or 0),
         "waiter_name": waiter_display,
         "customer_name": str(rs_h.Fields("SpecificCustomerName").Value or "").strip(),
-        "guests": int(rs_h.Fields("GuestNumber").Value or 1),
+        "guests": guests_val,
         "tax_rate": tax_rate,
         "subtotal": round(subtot, 2),
         "tax": round(tax_amt, 2),
-        "total": round(tot, 2),
+        "gratuity_percent": gratuity_pct,
+        "service_charge": service_charge,
+        "surcharge": surcharge_amt,
+        "total": total_with_service,
         "items": []
     }
     rs_h.Close()
