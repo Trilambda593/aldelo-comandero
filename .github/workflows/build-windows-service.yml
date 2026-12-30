@@ -32,6 +32,10 @@ jobs:
           python -m pip install --upgrade pip
           pip install fastapi uvicorn pydantic pywin32 pillow pyinstaller
 
+      - name: Run Production QA Test Suite (pos-t-qa-guard)
+        run: |
+          python -m unittest -v tests/test_production_suite.py
+
       - name: Build AldeloComandero.exe
         run: |
           pyinstaller --clean -y AldeloComandero.spec
