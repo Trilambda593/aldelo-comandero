@@ -13,6 +13,7 @@ VIRTUAL_PRINTER_NAME = "IMPRESORA VIRTUAL (Vista Previa)"
 WINDOWS_VIRTUAL_PRINTER_NAME = "ALDELO VIRTUAL 80MM"
 MAX_STORED_PRINTS = 60
 _tcp_server_started = False
+_index_lock = threading.RLock()
 
 
 def get_virtual_prints_dir() -> str:
@@ -26,22 +27,26 @@ def _get_index_path() -> str:
 
 
 def _load_index() -> List[Dict[str, Any]]:
-    idx_path = _get_index_path()
-    if os.path.exists(idx_path):
-        try:
-            with open(idx_path, "r", encoding="utf-8") as f:
-                data = json.load(f)
-                if isinstance(data, list):
-                    return data
-        except Exception:
-            pass
-    return []
+    with _index_lock:
+        idx_path = _get_index_path()
+        if os.path.exists(idx_path):
+            try:
+                with open(idx_path, "r", encoding="utf-8") as f:
+                    data = json.load(f)
+                    if isinstance(data, list):
+                        return data
+            except Exception:
+                pass
+        return []
 
 
 def _save_index(items: List[Dict[str, Any]]):
-    idx_path = _get_index_path()
-    with open(idx_path, "w", encoding="utf-8") as f:
-        json.dump(items, f, indent=2, ensure_ascii=False)
+    with _index_lock:
+        idx_path = _get_index_path()
+        tmp_path = idx_path + ".tmp"
+        with open(tmp_path, "w", encoding="utf-8") as f:
+            json.dump(items, f, indent=2, ensure_ascii=False)
+        os.replace(tmp_path, idx_path)
 
 
 def _load_mono_font(size: int, bold: bool = False) -> ImageFont.FreeTypeFont:
@@ -272,47 +277,50 @@ def render_escpos_to_png(
         "lines_count": len(lines)
     }
 
-    items = _load_index()
-    items.insert(0, entry)
+    with _index_lock:
+        items = _load_index()
+        items.insert(0, entry)
 
-    # Prune old files beyond MAX_STORED_PRINTS
-    if len(items) > MAX_STORED_PRINTS:
-        for old in items[MAX_STORED_PRINTS:]:
-            old_path = os.path.join(get_virtual_prints_dir(), old.get("filename", ""))
-            if os.path.exists(old_path):
-                try:
-                    os.remove(old_path)
-                except Exception:
-                    pass
-        items = items[:MAX_STORED_PRINTS]
+        # Prune old files beyond MAX_STORED_PRINTS
+        if len(items) > MAX_STORED_PRINTS:
+            for old in items[MAX_STORED_PRINTS:]:
+                old_path = os.path.join(get_virtual_prints_dir(), old.get("filename", ""))
+                if os.path.exists(old_path):
+                    try:
+                        os.remove(old_path)
+                    except Exception:
+                        pass
+            items = items[:MAX_STORED_PRINTS]
 
-    _save_index(items)
+        _save_index(items)
     return entry
 
 
 def list_virtual_prints() -> List[Dict[str, Any]]:
     vdir = get_virtual_prints_dir()
-    items = _load_index()
-    valid = [it for it in items if os.path.exists(os.path.join(vdir, it.get("filename", "")))]
-    if len(valid) != len(items):
-        _save_index(valid)
-    return valid
+    with _index_lock:
+        items = _load_index()
+        valid = [it for it in items if os.path.exists(os.path.join(vdir, it.get("filename", "")))]
+        if len(valid) != len(items):
+            _save_index(valid)
+        return valid
 
 
 def clear_virtual_prints() -> int:
     vdir = get_virtual_prints_dir()
-    items = _load_index()
-    removed = 0
-    for it in items:
-        fpath = os.path.join(vdir, it.get("filename", ""))
-        if os.path.exists(fpath):
-            try:
-                os.remove(fpath)
-                removed += 1
-            except Exception:
-                pass
-    _save_index([])
-    return removed
+    with _index_lock:
+        items = _load_index()
+        removed = 0
+        for it in items:
+            fpath = os.path.join(vdir, it.get("filename", ""))
+            if os.path.exists(fpath):
+                try:
+                    os.remove(fpath)
+                    removed += 1
+                except Exception:
+                    pass
+        _save_index([])
+        return removed
 
 
 def start_virtual_printer_tcp_server(host: str = "127.0.0.1", port: int = 9100):

@@ -15,7 +15,23 @@
   const REVALIDATE_MS = 5 * 60 * 1000;      // 5 min: refresco silencioso en segundo plano
   const AUTO_SYNC_INTERVAL_MS = 30 * 60 * 1000; // 30 min: pre-sincronización completa
   const GET_TIMEOUT_MS = 6500;
+  const MENU_GROUPS_NET_FIRST_MS = 2500;
   const WRITE_TIMEOUT_MS = 15000;
+
+  function getLocalDateStamp() {
+    const d = new Date();
+    const y = d.getFullYear();
+    const m = String(d.getMonth() + 1).padStart(2, '0');
+    const day = String(d.getDate()).padStart(2, '0');
+    return `${y}-${m}-${day}`;
+  }
+
+  function getCacheKey(path) {
+    if (path === '/api/menu/groups') {
+      return `${path}?day=${getLocalDateStamp()}`;
+    }
+    return path;
+  }
 
   const nativeFetch = window.fetch.bind(window);
   const memCache = new Map();
@@ -68,15 +84,16 @@
   }
 
   function readCache(path) {
-    if (memCache.has(path)) {
-      return memCache.get(path);
+    const key = getCacheKey(path);
+    if (memCache.has(key)) {
+      return memCache.get(key);
     }
     try {
-      const raw = localStorage.getItem(CACHE_PREFIX + path);
+      const raw = localStorage.getItem(CACHE_PREFIX + key);
       if (!raw) return null;
       const parsed = JSON.parse(raw);
       if (parsed && typeof parsed.body === 'string') {
-        memCache.set(path, parsed);
+        memCache.set(key, parsed);
         return parsed;
       }
     } catch (_) {}
@@ -84,15 +101,16 @@
   }
 
   function writeCache(path, bodyText) {
+    const key = getCacheKey(path);
     const entry = { ts: Date.now(), body: bodyText };
-    memCache.set(path, entry);
+    memCache.set(key, entry);
     try {
-      localStorage.setItem(CACHE_PREFIX + path, JSON.stringify(entry));
+      localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
     } catch (e) {
       // Si localStorage está lleno, mantenemos al menos la caché en memoria
       try {
         evictOldestCacheEntries(5);
-        localStorage.setItem(CACHE_PREFIX + path, JSON.stringify(entry));
+        localStorage.setItem(CACHE_PREFIX + key, JSON.stringify(entry));
       } catch (_) {}
     }
   }
@@ -317,7 +335,33 @@
       finalInit = Object.assign({}, init || {}, { headers });
     }
 
-    // Estrategia Cache-First + Stale-While-Revalidate para catálogo
+    // /api/menu/groups depende del día de la semana y horario (MenuGroupSchedule / AvailStartTime):
+    // usar Network-First con timeout corto + respaldo de caché del MISMO día (YYYY-MM-DD).
+    if (!isWrite && rawUrl === '/api/menu/groups') {
+      try {
+        const res = await fetchWithTimeout(fullUrl, finalInit, MENU_GROUPS_NET_FIRST_MS);
+        if (res.ok) {
+          const text = await res.clone().text();
+          if (text) writeCache(rawUrl, text);
+          setNetStatus('online');
+          return res;
+        }
+      } catch (_) {
+        // Fallback a caché de HOY si la red está lenta o caída
+      }
+      const todayCached = readCache(rawUrl);
+      if (todayCached) {
+        return buildJsonResponse(todayCached.body, 'FALLBACK');
+      }
+      const res = await fetchWithRetry(fullUrl, finalInit, false);
+      if (res.ok) {
+        const text = await res.clone().text();
+        if (text) writeCache(rawUrl, text);
+      }
+      return res;
+    }
+
+    // Estrategia Cache-First + Stale-While-Revalidate para catálogo estático
     if (!isWrite && isCacheableCatalogPath(rawUrl)) {
       const cached = readCache(rawUrl);
       if (cached) {
@@ -364,7 +408,9 @@
           const res = await fetchWithTimeout((apiBase || '') + ep, { method: 'GET' }, GET_TIMEOUT_MS);
           if (res.ok) {
             const text = await res.text();
-            writeCache(ep, text);
+            if (isCacheableCatalogPath(ep)) {
+              writeCache(ep, text);
+            }
             okCount++;
             if (ep === '/api/menu/groups') {
               const parsed = JSON.parse(text);

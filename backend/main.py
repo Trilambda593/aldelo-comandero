@@ -115,6 +115,7 @@ class OrderLineItem(BaseModel):
     unit_price: float
     quantity: float = 1.0
     modifiers: List[ModifierItem] = []
+    discount_id: Optional[int] = None
 
 class CreateOrderRequest(BaseModel):
     order_id: Optional[int] = None
@@ -122,6 +123,8 @@ class CreateOrderRequest(BaseModel):
     employee_id: int
     guests: int
     customer_name: Optional[str] = None
+    order_discount_id: Optional[int] = None
+    cash_discount_amount: Optional[float] = None
     items: List[OrderLineItem]
 
 class CustomerNameRequest(BaseModel):
@@ -214,11 +217,12 @@ class DatabaseSelectRequest(BaseModel):
 
 @app.get("/api/backoffice/databases")
 def api_get_backoffice_databases():
+    cfg_path = get_config_path()
     current_path = db.get_database_path()
     manual = False
-    if os.path.exists(CONFIG_PATH):
+    if os.path.exists(cfg_path):
         try:
-            with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+            with open(cfg_path, "r", encoding="utf-8") as f:
                 cfg = json.load(f)
                 manual = bool(cfg.get("manual_database_path", False))
         except Exception:
@@ -233,10 +237,11 @@ def api_get_backoffice_databases():
 @app.post("/api/backoffice/database")
 def api_set_backoffice_database(req: DatabaseSelectRequest):
     try:
+        cfg_path = get_config_path()
         cfg = {}
-        if os.path.exists(CONFIG_PATH):
+        if os.path.exists(cfg_path):
             try:
-                with open(CONFIG_PATH, "r", encoding="utf-8") as f:
+                with open(cfg_path, "r", encoding="utf-8") as f:
                     cfg = json.load(f)
             except Exception:
                 cfg = {}
@@ -251,8 +256,8 @@ def api_set_backoffice_database(req: DatabaseSelectRequest):
             cfg["database_path"] = os.path.normpath(clean_path)
             cfg["manual_database_path"] = True
 
-        os.makedirs(os.path.dirname(CONFIG_PATH), exist_ok=True)
-        with open(CONFIG_PATH, "w", encoding="utf-8") as f:
+        os.makedirs(os.path.dirname(cfg_path), exist_ok=True)
+        with open(cfg_path, "w", encoding="utf-8") as f:
             json.dump(cfg, f, indent=2, ensure_ascii=False)
 
         active_path = db.get_database_path()
@@ -315,15 +320,24 @@ def void_items(order_id: int, req: VoidItemsRequest):
                     is_loss=req.is_loss
                 )
         if req.notify_kitchen and req.items:
-            printer.print_cancellation_ticket(
-                req.table_num,
-                req.waiter_name,
-                req.items,
-                order_id=order_id,
-                is_loss=req.is_loss,
-                reason=req.reason
-            )
+            def _bg_cancel_print():
+                try:
+                    printer.print_cancellation_ticket(
+                        req.table_num,
+                        req.waiter_name,
+                        list(req.items),
+                        order_id=order_id,
+                        is_loss=req.is_loss,
+                        reason=req.reason
+                    )
+                except Exception as pe:
+                    print(f"Non-fatal async cancel printer error (Order #{order_id}): {pe}")
+            threading.Thread(target=_bg_cancel_print, daemon=True).start()
         return res
+    except PermissionError as pe:
+        raise HTTPException(status_code=409, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -350,15 +364,24 @@ def reduce_qty(order_id: int, req: ReduceQtyRequest):
             is_loss=req.is_loss
         )
         if req.notify_kitchen:
-            printer.print_cancellation_ticket(
-                req.table_num,
-                req.waiter_name,
-                [{"name": req.item_name, "quantity": 1}],
-                order_id=order_id,
-                is_loss=req.is_loss,
-                reason=req.reason
-            )
+            def _bg_reduce_print():
+                try:
+                    printer.print_cancellation_ticket(
+                        req.table_num,
+                        req.waiter_name,
+                        [{"name": req.item_name, "quantity": 1}],
+                        order_id=order_id,
+                        is_loss=req.is_loss,
+                        reason=req.reason
+                    )
+                except Exception as pe:
+                    print(f"Non-fatal async reduce printer error (Order #{order_id}): {pe}")
+            threading.Thread(target=_bg_reduce_print, daemon=True).start()
         return res
+    except PermissionError as pe:
+        raise HTTPException(status_code=409, detail=str(pe))
+    except ValueError as ve:
+        raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
 
@@ -595,6 +618,8 @@ def apply_discount(order_id: int, req: ApplyDiscountRequest):
             tx_id=req.tx_id,
             employee_id=req.employee_id
         )
+    except PermissionError as pe:
+        raise HTTPException(status_code=409, detail=str(pe))
     except ValueError as ve:
         raise HTTPException(status_code=404, detail=str(ve))
     except Exception as e:
@@ -613,13 +638,46 @@ def get_table_checks(table_id: int):
 
 @app.post("/api/orders/{order_id}/print-check")
 def print_check(order_id: int, printer_name: Optional[str] = Query(None)):
-    success = printer.print_guest_check(order_id, printer_name=printer_name)
-    return {"success": success}
+    result: Dict[str, Any] = {"done": False, "success": False}
+
+    def _run():
+        try:
+            result["success"] = bool(printer.print_guest_check(order_id, printer_name=printer_name))
+        except Exception as pe:
+            print(f"[print_check] Non-fatal async print error (Order #{order_id}): {pe}")
+            result["success"] = False
+        finally:
+            result["done"] = True
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    t.join(timeout=8.0)
+    if result["done"]:
+        return {"success": result["success"]}
+    # Si la impresora está lenta en cola, responder sin colgar la tablet
+    return {"success": True, "queued": True}
 
 @app.post("/api/tables/{table_id}/print-all-checks")
 def print_all_checks(table_id: int, printer_name: Optional[str] = Query(None)):
-    count = printer.print_table_all_checks(table_id, printer_name=printer_name)
-    return {"success": True, "count": count}
+    checks_data = db.get_table_checks(table_id)
+    total_checks = len(checks_data.get("checks", []))
+    result: Dict[str, Any] = {"done": False, "count": 0}
+
+    def _run():
+        try:
+            result["count"] = int(printer.print_table_all_checks(table_id, printer_name=printer_name))
+        except Exception as pe:
+            print(f"[print_all_checks] Non-fatal async print error (Table #{table_id}): {pe}")
+            result["count"] = 0
+        finally:
+            result["done"] = True
+
+    t = threading.Thread(target=_run, daemon=True)
+    t.start()
+    t.join(timeout=10.0)
+    if result["done"]:
+        return {"success": (result["count"] > 0 or total_checks == 0), "count": result["count"]}
+    return {"success": True, "count": total_checks, "queued": True}
 
 @app.post("/api/orders/{order_id}/customer-name")
 def set_order_customer_name(order_id: int, req: CustomerNameRequest):
@@ -653,6 +711,8 @@ def _compute_order_signature(req: CreateOrderRequest, items_dict: List[Dict[str,
             "table_id": req.table_id,
             "employee_id": req.employee_id,
             "guests": req.guests,
+            "order_discount_id": req.order_discount_id,
+            "cash_discount_amount": req.cash_discount_amount,
             "items": items_dict,
         },
         sort_keys=True,
@@ -706,7 +766,9 @@ def post_order(
                 employee_id=req.employee_id,
                 guests=req.guests,
                 items=items_dict,
-                customer_name=req.customer_name
+                customer_name=req.customer_name,
+                order_discount_id=req.order_discount_id,
+                cash_discount_amount=req.cash_discount_amount,
             )
             target_order_id = res["order_id"]
 

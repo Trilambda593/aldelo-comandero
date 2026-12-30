@@ -1215,11 +1215,21 @@ const app = {
         listEl.innerHTML = `<div style="text-align: center; color: #888; padding: 20px;">Sin platos registrados</div>`;
       } else {
         order.items.forEach(it => {
+          const isCancelled = (it.cancelled === true);
           const itemRow = document.createElement('div');
-          itemRow.className = 'rev-item-line';
-          const itemPrice = (it.unit_price * it.quantity).toFixed(2).replace('.', ',');
+          itemRow.className = isCancelled ? 'rev-item-line rev-item-cancelled' : 'rev-item-line';
+          if (isCancelled) {
+            itemRow.style.textDecoration = 'line-through';
+            itemRow.style.opacity = '0.55';
+            itemRow.style.color = '#ff6b6b';
+          }
+          const rawTotal = (it.total !== undefined && it.total !== null)
+            ? Number(it.total)
+            : (Number(it.unit_price || 0) * Number(it.quantity || 1));
+          const itemPrice = rawTotal.toFixed(2).replace('.', ',');
+          const cancelBadge = isCancelled ? ' (ANULADO)' : '';
           itemRow.innerHTML = `
-            <span>${it.quantity} *${it.name}</span>
+            <span>${it.quantity} *${it.name}${cancelBadge}</span>
             <span>${itemPrice}</span>
           `;
           listEl.appendChild(itemRow);
@@ -1228,7 +1238,13 @@ const app = {
             it.modifiers.forEach(m => {
               const modRow = document.createElement('div');
               modRow.className = 'rev-mod-line';
-              modRow.textContent = m.name || m;
+              if (isCancelled) {
+                modRow.style.textDecoration = 'line-through';
+                modRow.style.opacity = '0.5';
+              }
+              const mName = m.name || m;
+              const mCost = Number(m.cost || 0);
+              modRow.textContent = mCost > 0 ? `${mName} (+$${mCost.toFixed(2).replace('.', ',')})` : mName;
               listEl.appendChild(modRow);
             });
           }
@@ -1358,10 +1374,25 @@ const app = {
       this.selectedTable = { id: order.table_id, number: order.table_text || order.table_id, is_occupied: true };
       this.guestCount = order.guests || 1;
       this.customerName = order.customer_name || "";
-      this.orderDiscount = null;
-      this.cashDiscountAmount = 0;
+      if (order.discount_used && Number(order.discount_used) > 0) {
+        this.orderDiscount = {
+          id: order.discount_id || null,
+          name: 'Descuento',
+          amount: (order.discount_basis === '1' && Number(order.discount_amount) > 0)
+            ? Number(order.discount_amount)
+            : Number(order.discount_used),
+          basis: order.discount_basis === '1' ? '1' : '2'
+        };
+      } else {
+        this.orderDiscount = null;
+      }
+      this.cashDiscountAmount = Number(order.cash_discount || 0);
       this.resetDraftOrder();
-      this.orderItems = (order.items || []).map(it => ({ ...it, is_existing: true }));
+      this.orderItems = (order.items || []).map(it => ({
+        ...it,
+        is_existing: true,
+        discount_label: (it.discount_used && Number(it.discount_used) > 0) ? (it.discount_label || 'Descuento') : it.discount_label
+      }));
 
       // Update header elements matching Aldelo Foto 2
       const acctNum = order.account_number || 1;
@@ -2968,6 +2999,10 @@ const app = {
     if (this.discountMode === 'item' && this.discountTargetItemIndex >= 0) {
       const item = this.orderItems[this.discountTargetItemIndex];
       if (!item || item.cancelled) return;
+      const prevDiscId = item.discount_id;
+      const prevDiscLabel = item.discount_label;
+      const prevDiscUsed = item.discount_used;
+
       const modCost = (item.modifiers || []).reduce((s, m) => s + Number(m.cost || 0), 0);
       const gross = (Number(item.unit_price || 0) + modCost) * Number(item.quantity || 1);
       const discUsed = (disc.basis === '1')
@@ -2979,7 +3014,7 @@ const app = {
 
       if (this.currentOrderId && item.tx_id) {
         try {
-          await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+          const res = await fetch(`/api/orders/${this.currentOrderId}/discount`, {
             method: 'POST',
             headers: { 'Content-Type': 'application/json' },
             body: JSON.stringify({
@@ -2989,8 +3024,23 @@ const app = {
               employee_id: this.currentWaiter ? this.currentWaiter.id : 1
             })
           });
+          if (!res.ok) {
+            const err = await res.json().catch(() => ({}));
+            item.discount_id = prevDiscId;
+            item.discount_label = prevDiscLabel;
+            item.discount_used = prevDiscUsed;
+            this.updateTicket();
+            this.showToast(err.detail || "No se pudo aplicar el descuento al artículo", true);
+            return;
+          }
         } catch (e) {
           console.error("Error aplicando descuento artículo:", e);
+          item.discount_id = prevDiscId;
+          item.discount_label = prevDiscLabel;
+          item.discount_used = prevDiscUsed;
+          this.updateTicket();
+          this.showToast("Error de conexión al aplicar descuento", true);
+          return;
         }
       }
       this.updateTicket();
@@ -2999,10 +3049,11 @@ const app = {
     }
 
     // Descuento a toda la orden
+    const prevOrderDisc = this.orderDiscount;
     this.orderDiscount = disc;
     if (this.currentOrderId) {
       try {
-        await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+        const res = await fetch(`/api/orders/${this.currentOrderId}/discount`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3011,8 +3062,19 @@ const app = {
             employee_id: this.currentWaiter ? this.currentWaiter.id : 1
           })
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          this.orderDiscount = prevOrderDisc;
+          this.updateTicket();
+          this.showToast(err.detail || "No se pudo aplicar el descuento a la orden", true);
+          return;
+        }
       } catch (e) {
         console.error("Error aplicando descuento orden:", e);
+        this.orderDiscount = prevOrderDisc;
+        this.updateTicket();
+        this.showToast("Error de conexión al aplicar descuento", true);
+        return;
       }
     }
     this.updateTicket();
@@ -3093,10 +3155,11 @@ const app = {
       this.updateTicket();
       return;
     }
+    const prevCashDisc = this.cashDiscountAmount;
     this.cashDiscountAmount = amount;
     if (this.currentOrderId) {
       try {
-        await fetch(`/api/orders/${this.currentOrderId}/discount`, {
+        const res = await fetch(`/api/orders/${this.currentOrderId}/discount`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -3105,8 +3168,19 @@ const app = {
             employee_id: this.currentWaiter ? this.currentWaiter.id : 1
           })
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          this.cashDiscountAmount = prevCashDisc;
+          this.updateTicket();
+          this.showToast(err.detail || "No se pudo aplicar el descuento en efectivo", true);
+          return;
+        }
       } catch (e) {
         console.error("Error aplicando descuento en efectivo:", e);
+        this.cashDiscountAmount = prevCashDisc;
+        this.updateTicket();
+        this.showToast("Error de conexión al aplicar descuento en efectivo", true);
+        return;
       }
     }
     this.updateTicket();
@@ -4064,7 +4138,7 @@ const app = {
     // Si la orden ya está grabada en la base de datos de Aldelo
     if (this.currentOrderId && (newlyCancelledTxs.length > 0 || reducedItemsPayload.length > 0)) {
       try {
-        await fetch(`/api/orders/${this.currentOrderId}/void-items`, {
+        const res = await fetch(`/api/orders/${this.currentOrderId}/void-items`, {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({
@@ -4079,8 +4153,25 @@ const app = {
             reason: this.cancelReason
           })
         });
+        if (!res.ok) {
+          const err = await res.json().catch(() => ({}));
+          this.orderItems = JSON.parse(JSON.stringify(snapshot));
+          this.reduceSnapshot = null;
+          this.cancelAuthorizedEmployee = null;
+          this.pendingCancelAction = null;
+          this.updateTicket();
+          this.showToast(err.detail || "No se pudo registrar la cancelación en la base de datos", true);
+          return;
+        }
       } catch (e) {
         console.error("Error voiding in DB:", e);
+        this.orderItems = JSON.parse(JSON.stringify(snapshot));
+        this.reduceSnapshot = null;
+        this.cancelAuthorizedEmployee = null;
+        this.pendingCancelAction = null;
+        this.updateTicket();
+        this.showToast("Error de conexión al registrar la cancelación", true);
+        return;
       }
     } else if (!this.currentOrderId) {
       // Si son platos aún no enviados, eliminar los marcados como cancelados de la lista local
@@ -4197,6 +4288,8 @@ const app = {
           employee_id: this.currentWaiter ? this.currentWaiter.id : 5,
           guests: this.guestCount,
           customer_name: this.customerName || null,
+          order_discount_id: this.orderDiscount ? this.orderDiscount.id : null,
+          cash_discount_amount: (this.cashDiscountAmount && this.cashDiscountAmount > 0) ? Number(this.cashDiscountAmount) : null,
           items: activeNewItems
         };
 
@@ -4216,6 +4309,8 @@ const app = {
 
         const result = await res.json();
         this.resetDraftOrder();
+        this.orderDiscount = null;
+        this.cashDiscountAmount = 0;
 
         if (isChain) {
           this.showToast(`¡Comanda #${result.order_id} enviada a cocina! Continúe agregando platos.`);

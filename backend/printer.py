@@ -1,17 +1,68 @@
 import os
 import json
 import socket
+import threading
 from datetime import datetime
 from typing import Dict, Any, List, Optional
 import win32print
 import pythoncom
 import win32com.client
-from backend.db import get_database_path, get_station_id, get_connection
+from backend.db import get_database_path, get_station_id, get_connection, with_db_lock
 from backend.paths import get_printer_config_path
 from backend.virtual_printer import VIRTUAL_PRINTER_NAME, WINDOWS_VIRTUAL_PRINTER_NAME, render_escpos_to_png
 
 CONFIG_FILE = get_printer_config_path()
 
+_printer_locks_guard = threading.Lock()
+_printer_locks: Dict[str, threading.Lock] = {}
+
+
+def _get_printer_lock(printer_name: str) -> threading.Lock:
+    key = (printer_name or "").strip().lower()
+    with _printer_locks_guard:
+        lock = _printer_locks.get(key)
+        if lock is None:
+            lock = threading.Lock()
+            _printer_locks[key] = lock
+        return lock
+
+
+def _safe_close(obj):
+    if obj is not None:
+        try:
+            obj.Close()
+        except Exception:
+            pass
+
+
+def _is_valid_printer_name(name: Optional[str]) -> bool:
+    if not name:
+        return False
+    clean = str(name).strip()
+    return bool(clean) and clean.lower() != "no printer attached" and clean.lower() != "none"
+
+
+def _match_installed_printer(name: Optional[str], installed: List[str]) -> Optional[str]:
+    """Case-insensitive match against installed Windows printers, returning the canonical Windows name."""
+    if not _is_valid_printer_name(name):
+        return None
+    target_low = str(name).strip().lower()
+    installed_map = {str(p).strip().lower(): p for p in installed if p}
+    return installed_map.get(target_low)
+
+
+def _fmt_qty(val: Any) -> str:
+    """Formats quantities without truncating fractional values (e.g. 2.0 -> '2', 1.5 -> '1.5')."""
+    try:
+        q = float(val)
+    except Exception:
+        return "1"
+    if q == int(q):
+        return str(int(q))
+    return f"{q:g}"
+
+
+@with_db_lock
 def get_aldelo_station_printers(station_id: Optional[int] = None) -> Dict[str, Any]:
     """Reads receipt printer, all 6 kitchen printers and bar printer directly from Aldelo's StationSettings table."""
     if station_id is None:
@@ -24,10 +75,12 @@ def get_aldelo_station_printers(station_id: Optional[int] = None) -> Dict[str, A
         "kitchen": [],
         "bar": {"title": "Bar", "name": "No Printer Attached", "type": "20006"}
     }
+    conn = None
+    rs = None
     try:
         conn = get_connection()
         rs = win32com.client.Dispatch("ADODB.Recordset")
-        rs.Open(f"SELECT * FROM StationSettings WHERE StationID = {station_id}", conn)
+        rs.Open(f"SELECT * FROM StationSettings WHERE StationID = {int(station_id)}", conn)
         if not rs.EOF:
             # 1. Impresora de recibos
             r_name = rs.Fields("ReceiptPrinterName").Value
@@ -63,10 +116,11 @@ def get_aldelo_station_printers(station_id: Optional[int] = None) -> Dict[str, A
                 "name": str(b_name).strip() if b_name and str(b_name).strip() != "None" else "No Printer Attached",
                 "type": str(b_type).strip() if b_type and str(b_type).strip() != "None" else "20006"
             }
-        rs.Close()
-        conn.Close()
     except Exception as e:
         print(f"Error reading Aldelo StationSettings for Station {station_id}: {e}")
+    finally:
+        _safe_close(rs)
+        _safe_close(conn)
         
     return printers_info
 
@@ -112,7 +166,9 @@ def get_installed_windows_printers() -> List[str]:
 
 def resolve_target_printer(station_id: Optional[int] = None, role: str = "receipt") -> Optional[str]:
     """
-    Resuelve la impresora física adecuada verificando que realmente esté instalada en Windows en este PC.
+    Resuelve la impresora física adecuada verificando que realmente esté instalada en Windows en este PC
+    (coincidencia insensible a mayúsculas/minúsculas) sin cruzar roles peligrosamente
+    (p. ej., nunca enviar comandas de Bar a la impresora de Recibos de caja).
     """
     installed = get_installed_windows_printers()
     if not installed:
@@ -121,58 +177,54 @@ def resolve_target_printer(station_id: Optional[int] = None, role: str = "receip
     local_st_id = get_station_id()
     local_st = get_aldelo_station_printers(local_st_id)
 
+    def _find_in_station(st_cfg: Dict[str, Any]) -> Optional[str]:
+        if role == "receipt":
+            return _match_installed_printer(st_cfg.get("receipt", {}).get("name"), installed)
+        elif role == "kitchen":
+            for kp in st_cfg.get("kitchen", []):
+                matched = _match_installed_printer(kp.get("name"), installed)
+                if matched:
+                    return matched
+        elif role == "bar":
+            return _match_installed_printer(st_cfg.get("bar", {}).get("name"), installed)
+        return None
+
     # 1. Prioridad: Impresora configurada en la estación activa de este PC
-    if role == "receipt":
-        cand = local_st.get("receipt", {}).get("name")
-        if cand and cand != "No Printer Attached" and cand in installed:
-            return cand
-    elif role == "kitchen":
-        for kp in local_st.get("kitchen", []):
-            cand = kp.get("name")
-            if cand and cand != "No Printer Attached" and cand in installed:
-                return cand
-    elif role == "bar":
-        cand = local_st.get("bar", {}).get("name")
-        if cand and cand != "No Printer Attached" and cand in installed:
-            return cand
+    cand = _find_in_station(local_st)
+    if cand:
+        return cand
 
     # 2. Prioridad: Impresora configurada en la estación solicitada (si existe instalada localmente)
     if station_id and station_id != local_st_id:
         req_st = get_aldelo_station_printers(station_id)
-        if role == "receipt":
-            cand = req_st.get("receipt", {}).get("name")
-            if cand and cand != "No Printer Attached" and cand in installed:
-                return cand
-        elif role == "kitchen":
-            for kp in req_st.get("kitchen", []):
-                cand = kp.get("name")
-                if cand and cand != "No Printer Attached" and cand in installed:
-                    return cand
-        elif role == "bar":
-            cand = req_st.get("bar", {}).get("name")
-            if cand and cand != "No Printer Attached" and cand in installed:
-                return cand
+        cand = _find_in_station(req_st)
+        if cand:
+            return cand
 
-    # 3. Fallback a cualquier impresora de la estación local que sí esté instalada
-    cand_r = local_st.get("receipt", {}).get("name")
-    if cand_r and cand_r in installed:
-        return cand_r
+    # Para roles de comanda (bar / cocina) NO caer en impresoras de recibos ni impresoras arbitrarias
+    if role in ("bar", "kitchen"):
+        return None
+
+    # 3. Solo para precuenta/recibo: si no hay impresora de recibos configurada en StationSettings,
+    # usar una impresora física instalada que no sea PDF/virtual ni impresora exclusiva de cocina/bar.
+    non_receipt_names = set()
     for kp in local_st.get("kitchen", []):
-        cand_k = kp.get("name")
-        if cand_k and cand_k in installed:
-            return cand_k
-    cand_b = local_st.get("bar", {}).get("name")
-    if cand_b and cand_b in installed:
-        return cand_b
+        m = _match_installed_printer(kp.get("name"), installed)
+        if m:
+            non_receipt_names.add(m.lower())
+    mb = _match_installed_printer(local_st.get("bar", {}).get("name"), installed)
+    if mb:
+        non_receipt_names.add(mb.lower())
 
-    # 4. Fallback a impresoras instaladas físicas de Windows (evitando PDF/AnyDesk/Virtual si hay una física)
     physical = [
         p for p in installed
-        if p != VIRTUAL_PRINTER_NAME and not any(v in p.lower() for v in ["pdf", "xps", "onenote", "anydesk", "fax"])
+        if p != VIRTUAL_PRINTER_NAME
+        and p.lower() not in non_receipt_names
+        and not any(v in p.lower() for v in ["pdf", "xps", "onenote", "anydesk", "fax"])
     ]
     if physical:
         return physical[0]
-    return VIRTUAL_PRINTER_NAME
+    return VIRTUAL_PRINTER_NAME if VIRTUAL_PRINTER_NAME in installed else None
 
 def _send_raw_to_windows(printer_name: str, raw_data: bytes):
     # Siempre generar imagen PNG en la Impresora Virtual para vista previa exacta
@@ -181,18 +233,36 @@ def _send_raw_to_windows(printer_name: str, raw_data: bytes):
     except Exception as ve:
         print(f"Virtual printer render error (non-fatal): {ve}")
 
-    if printer_name in (VIRTUAL_PRINTER_NAME, WINDOWS_VIRTUAL_PRINTER_NAME):
+    if (printer_name or "").strip().lower() in (
+        VIRTUAL_PRINTER_NAME.lower(),
+        WINDOWS_VIRTUAL_PRINTER_NAME.lower(),
+    ):
         return
 
-    hPrinter = win32print.OpenPrinter(printer_name)
-    try:
-        hJob = win32print.StartDocPrinter(hPrinter, 1, ("Comanda Aldelo", None, "RAW"))
-        win32print.StartPagePrinter(hPrinter)
-        win32print.WritePrinter(hPrinter, raw_data)
-        win32print.EndPagePrinter(hPrinter)
-        win32print.EndDocPrinter(hPrinter)
-    finally:
-        win32print.ClosePrinter(hPrinter)
+    # Resolver nombre canónico de Windows (insensible a mayúsculas)
+    installed = get_installed_windows_printers()
+    canonical = _match_installed_printer(printer_name, installed) or printer_name
+
+    with _get_printer_lock(canonical):
+        hPrinter = win32print.OpenPrinter(canonical)
+        doc_started = False
+        try:
+            win32print.StartDocPrinter(hPrinter, 1, ("Comanda Aldelo", None, "RAW"))
+            doc_started = True
+            win32print.StartPagePrinter(hPrinter)
+            win32print.WritePrinter(hPrinter, raw_data)
+            win32print.EndPagePrinter(hPrinter)
+            win32print.EndDocPrinter(hPrinter)
+            doc_started = False
+        except Exception:
+            if doc_started:
+                try:
+                    win32print.AbortPrinter(hPrinter)
+                except Exception:
+                    pass
+            raise
+        finally:
+            win32print.ClosePrinter(hPrinter)
 
 def _send_raw_to_network(ip: str, port: int, raw_data: bytes):
     try:
@@ -297,11 +367,11 @@ def build_esc_pos_ticket(
     for it in items:
         if it.get("cancelled"):
             continue
-        qty = int(it.get('quantity', 1))
+        qty_str = _fmt_qty(it.get('quantity', 1))
         name = (it.get('chit_name') or it.get('name') or '').strip()
 
         buf.extend(DOUBLE_HEIGHT)
-        buf.extend(_enc(f"{qty}   {name}\n"))
+        buf.extend(_enc(f"{qty_str}   {name}\n"))
 
         mods = it.get('modifiers', [])
         for m in mods:
@@ -332,6 +402,7 @@ def build_esc_pos_ticket(
 
     return bytes(buf)
 
+@with_db_lock
 def _get_items_print_routing(items: List[Dict[str, Any]]) -> Dict[str, List[Dict[str, Any]]]:
     """
     Routes each order item to its exact Aldelo printer destinations ('kitchen_1'..'kitchen_6', 'bar')
@@ -348,6 +419,8 @@ def _get_items_print_routing(items: List[Dict[str, Any]]) -> Dict[str, List[Dict
 
     routing_map: Dict[int, List[str]] = {}
     if item_ids:
+        conn = None
+        rs = None
         try:
             pythoncom.CoInitialize()
             conn = get_connection()
@@ -400,10 +473,11 @@ def _get_items_print_routing(items: List[Dict[str, Any]]) -> Dict[str, List[Dict
 
                 routing_map[mid] = dests
                 rs.MoveNext()
-            rs.Close()
-            conn.Close()
         except Exception as e:
             print(f"[_get_items_print_routing] Error reading MenuItems routing: {e}")
+        finally:
+            _safe_close(rs)
+            _safe_close(conn)
 
     buckets: Dict[str, List[Dict[str, Any]]] = {}
     for it in items:
@@ -440,21 +514,31 @@ def print_ticket(
                 continue
 
             if dest_key == "bar":
-                p_name = bar_cfg.get("name")
+                raw_name = bar_cfg.get("name")
                 title_clean = bar_cfg.get("title") or "BARRA"
-                if not p_name or p_name == "No Printer Attached" or p_name not in installed:
-                    p_name = resolve_target_printer(local_st, role="bar")
+                if not _is_valid_printer_name(raw_name):
+                    # Bar sin impresora asignada: NO redirigir a recibos ni a cocina
+                    print(f"[print_ticket] Bar sin impresora configurada ('{raw_name}'); omitiendo impresión de barra.")
+                    continue
+                p_name = _match_installed_printer(raw_name, installed)
+                if not p_name:
+                    print(f"[print_ticket] Impresora de Bar '{raw_name}' no está instalada en Windows; omitiendo.")
+                    continue
             else:
                 # kitchen_1 .. kitchen_6
                 k_id = int(dest_key.split("_")[1])
                 kp = kitchen_by_id.get(k_id, {})
-                p_name = kp.get("name")
+                raw_name = kp.get("name")
                 title_clean = kp.get("title") or f"COCINA #{k_id}"
-                if not p_name or p_name == "No Printer Attached" or p_name not in installed:
-                    p_name = resolve_target_printer(local_st, role="kitchen")
-
-            if not p_name:
-                continue
+                if not _is_valid_printer_name(raw_name):
+                    # Si Kitchen 2..6 (o Kitchen 1) tiene "No Printer Attached", NO redirigir a Cocina 1
+                    # (evita doble impresión en Cocina 1 cuando el ítem también imprime en Cocina 1)
+                    print(f"[print_ticket] {title_clean} sin impresora configurada ('{raw_name}'); omitiendo.")
+                    continue
+                p_name = _match_installed_printer(raw_name, installed)
+                if not p_name:
+                    print(f"[print_ticket] Impresora de {title_clean} '{raw_name}' no está instalada en Windows; omitiendo.")
+                    continue
 
             try:
                 raw_data = build_esc_pos_ticket(
@@ -478,12 +562,10 @@ def print_ticket(
 
     elif target == "bar":
         b = aldelo_st.get("bar", {})
-        p_name = b.get("name")
-        target_bar = None
-        if p_name and p_name != "No Printer Attached" and p_name in installed:
-            target_bar = p_name
-        else:
-            target_bar = resolve_target_printer(local_st, role="bar")
+        raw_name = b.get("name")
+        if not _is_valid_printer_name(raw_name):
+            return False
+        target_bar = _match_installed_printer(raw_name, installed)
 
         if target_bar:
             try:
@@ -497,7 +579,8 @@ def print_ticket(
                     items=items,
                     station_id=local_st,
                     order_type=order_type,
-                    is_reorder=is_reorder
+                    is_reorder=is_reorder,
+                    account_number=account_number
                 )
                 _send_raw_to_windows(target_bar, raw_data)
                 print(f"[print_ticket] Comanda de bar impresa exitosamente en '{target_bar}'")
@@ -570,9 +653,9 @@ def print_cancellation_ticket(
 
     buf.extend(BOLD_ON + DOUBLE_HEIGHT)
     for it in cancelled_items:
-        qty = int(it.get('quantity', 1))
+        qty_str = _fmt_qty(it.get('quantity', 1))
         name = it.get('name', '').strip()
-        buf.extend(_enc(f" {qty:>2}   {name} (ANULADO)\n"))
+        buf.extend(_enc(f" {qty_str:>3}  {name} (ANULADO)\n"))
     buf.extend(NORMAL_SIZE + BOLD_OFF)
     buf.extend(_enc("=" * WIDTH + "\n\n\n\n"))
     buf.extend(PAPER_CUT)
@@ -582,23 +665,23 @@ def print_cancellation_ticket(
     station = get_aldelo_station_printers(local_st)
     kitchen_list = station.get("kitchen", [])
     installed = get_installed_windows_printers()
-    printed = False
+
+    # Deduplicar impresoras destino (ej. si Cocina 1 y Cocina 2 apuntan a la misma impresora física)
+    target_printers: List[str] = []
+    seen_low = set()
     for kp in kitchen_list:
-        k_printer = kp.get("name")
-        if k_printer and k_printer != "No Printer Attached" and k_printer in installed:
-            try:
-                _send_raw_to_windows(k_printer, raw_data)
-                printed = True
-            except Exception as e:
-                print(f"[print_cancellation_ticket] Error imprimiendo anulación en {kp.get('title')}: {e}")
-    if not printed:
-        fb = resolve_target_printer(local_st, role="kitchen")
-        if fb:
-            try:
-                _send_raw_to_windows(fb, raw_data)
-                printed = True
-            except Exception as e:
-                print(f"[print_cancellation_ticket] Error imprimiendo anulación en fallback {fb}: {e}")
+        matched = _match_installed_printer(kp.get("name"), installed)
+        if matched and matched.lower() not in seen_low:
+            seen_low.add(matched.lower())
+            target_printers.append(matched)
+
+    printed = False
+    for k_printer in target_printers:
+        try:
+            _send_raw_to_windows(k_printer, raw_data)
+            printed = True
+        except Exception as e:
+            print(f"[print_cancellation_ticket] Error imprimiendo anulación en '{k_printer}': {e}")
     return printed
 
 def print_test_ticket() -> Dict[str, Any]:
@@ -704,11 +787,12 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
     for it in order.get("items", []):
         if it.get("cancelled"):
             continue
-        qty = int(it.get("quantity", 1))
+        qty_f = float(it.get("quantity", 1))
+        qty_str = _fmt_qty(qty_f)
         name = (it.get("receipt_name") or it.get("name") or "").strip()
-        price = it.get("total", it.get("unit_price", 0.0) * qty)
+        price = float(it.get("total", float(it.get("unit_price", 0.0)) * qty_f))
 
-        qty_s = f" {qty:>2}  "  # 5 chars
+        qty_s = f"{qty_str:>4} "  # 5 chars
         pr_s = f"{price:>8.2f}" # 8 chars
         # 40 - 5 - 8 = 27 caracteres para descripción
         name_first = name[:27]
@@ -726,9 +810,17 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
                 buf.extend(_enc(f"     - {m_sub:<24}{m_cost_s}\n"))
             else:
                 buf.extend(_enc(f"     - {m_name}\n"))
+
+        # Descuento por artículo (si aplica)
+        it_disc = float(it.get("discount_used", 0.0) or 0.0)
+        if it_disc > 0:
+            disc_s = f"{-it_disc:>8.2f}"
+            buf.extend(_enc(f"     - {'Descuento':<24}{disc_s}\n"))
             
-    # 5. Totales, Servicio (10% / AutoGratuityPercent), Sobrecargo e Impuesto
+    # 5. Totales, Descuentos, Servicio (10% / AutoGratuityPercent), Sobrecargo e Impuesto
     subtotal = float(order.get("subtotal", 0.0))
+    discount_used = float(order.get("discount_used", 0.0))
+    cash_discount = float(order.get("cash_discount", 0.0))
     tax = float(order.get("tax", 0.0))
     surcharge = float(order.get("surcharge", 0.0))
     service_charge = float(order.get("service_charge", 0.0))
@@ -737,7 +829,16 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
     tax_rate = float(order.get("tax_rate", store.get("sales_tax_rate", 15.0)))
     
     buf.extend(_enc("-" * WIDTH + "\n"))
-    buf.extend(_enc(_two_col("Subtotal:", f"${subtotal:>8.2f}", WIDTH)))
+    if discount_used > 0 or cash_discount > 0:
+        gross_sub = round(subtotal + discount_used + cash_discount, 2)
+        buf.extend(_enc(_two_col("Subtotal:", f"${gross_sub:>8.2f}", WIDTH)))
+        if discount_used > 0:
+            buf.extend(_enc(_two_col("Descuento:", f"-${discount_used:>7.2f}", WIDTH)))
+        if cash_discount > 0:
+            buf.extend(_enc(_two_col("Desc. Efectivo:", f"-${cash_discount:>7.2f}", WIDTH)))
+        buf.extend(_enc(_two_col("Subtotal Neto:", f"${subtotal:>8.2f}", WIDTH)))
+    else:
+        buf.extend(_enc(_two_col("Subtotal:", f"${subtotal:>8.2f}", WIDTH)))
     if surcharge > 0:
         buf.extend(_enc(_two_col("Recargo:", f"${surcharge:>8.2f}", WIDTH)))
     if service_charge > 0:
@@ -770,19 +871,14 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
     target_printer = None
 
     # Si la tablet eligió su propia impresora de precuenta (por dispositivo), usarla sin tocar Aldelo
-    if printer_name and printer_name.strip() and printer_name.strip() != "No Printer Attached":
-        candidate = printer_name.strip()
-        if candidate in installed:
-            target_printer = candidate
+    if _is_valid_printer_name(printer_name):
+        target_printer = _match_installed_printer(printer_name, installed)
 
     if not target_printer:
         target_printer = resolve_target_printer(station_id=local_st, role="receipt")
-    
-    if not target_printer and installed:
-        target_printer = installed[0]
 
     if not target_printer:
-        print("[print_guest_check] Error: No se encontró ninguna impresora instalada en Windows.")
+        print("[print_guest_check] Error: No se encontró ninguna impresora de recibos instalada en Windows.")
         return False
 
     try:
@@ -791,16 +887,6 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
         return True
     except Exception as e:
         print(f"[print_guest_check] Error imprimiendo en '{target_printer}': {e}")
-        # Intento con impresoras de respaldo instaladas
-        installed = get_installed_windows_printers()
-        for alt in installed:
-            if alt != target_printer:
-                try:
-                    _send_raw_to_windows(alt, raw_data)
-                    print(f"[print_guest_check] Precuenta impresa con impresora de respaldo '{alt}'")
-                    return True
-                except Exception:
-                    pass
         return False
 
 def print_receipt_test(station_id: Optional[int] = None, printer_name: Optional[str] = None) -> Dict[str, Any]:
@@ -808,16 +894,15 @@ def print_receipt_test(station_id: Optional[int] = None, printer_name: Optional[
         station_id = get_station_id()
     from backend import db
     store = db.get_store_settings()
-    r_name = printer_name.strip() if (printer_name and printer_name.strip()) else None
-    if not r_name or r_name == "No Printer Attached":
+    installed = get_installed_windows_printers()
+    r_name = _match_installed_printer(printer_name, installed)
+    if not r_name:
         aldelo_st = get_aldelo_station_printers(station_id)
-        r_name = aldelo_st.get("receipt", {}).get("name")
-    if not r_name or r_name == "No Printer Attached":
-        installed = get_installed_windows_printers()
-        if installed:
-            r_name = installed[0]
-        else:
-            return {"success": False, "detail": "No hay impresora de recibos configurada ni instalada"}
+        r_name = _match_installed_printer(aldelo_st.get("receipt", {}).get("name"), installed)
+    if not r_name:
+        r_name = resolve_target_printer(station_id=station_id, role="receipt")
+    if not r_name:
+        return {"success": False, "detail": "No hay impresora de recibos configurada ni instalada"}
             
     ESC = b'\x1b'
     GS = b'\x1d'
