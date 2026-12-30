@@ -633,8 +633,10 @@ def set_order_customer_name(order_id: int, req: CustomerNameRequest):
 _order_dedup_lock = threading.Lock()
 _order_idempotency_cache: Dict[str, Dict[str, Any]] = {}
 _order_signature_cache: Dict[str, Dict[str, Any]] = {}
-_IDEMPOTENCY_TTL_SEC = 180.0
-_SIGNATURE_TTL_SEC = 6.0
+# 12 horas de idempotencia por clave de borrador: impide que un reenvío tardío (ej. horas después) duplique una orden
+_IDEMPOTENCY_TTL_SEC = 43200.0
+# 45 segundos de protección por firma exacta de comanda (cubre timeouts/doble toque incluso sin clave)
+_SIGNATURE_TTL_SEC = 45.0
 
 
 def _prune_dedup_caches(now_ts: float):
@@ -708,28 +710,35 @@ def post_order(
             )
             target_order_id = res["order_id"]
 
-        # Trigger automatic kitchen print!
-        try:
-            det = db.get_order_details(target_order_id)
-            table_num = det.get("table_text") if det else str(req.table_id)
-            waiter_name = det.get("waiter_name") if det else "Mesero"
-            is_reorder = (req.order_id is not None)
-            order_type = det.get("order_type", "Mesas") if det else "Mesas"
-            account_number = det.get("account_number") if det else None
+        # Imprimir comanda a cocina/bar EN SEGUNDO PLANO para que la tablet reciba 200 OK al instante (<300ms)
+        # y jamás haga timeout esperando una impresora lenta, desconectada o sin papel.
+        def _bg_print_kitchen(oid: int, t_id: int, g_count: int, items_copy: List[Dict[str, Any]], is_reord: bool):
+            try:
+                det = db.get_order_details(oid)
+                table_num = det.get("table_text") if det else str(t_id)
+                waiter_name = det.get("waiter_name") if det else "Mesero"
+                order_type = det.get("order_type", "Mesas") if det else "Mesas"
+                account_number = det.get("account_number") if det else None
 
-            printer.print_ticket(
-                target="kitchen",
-                table_num=table_num,
-                waiter_name=waiter_name,
-                guests=req.guests,
-                order_id=target_order_id,
-                items=items_dict,
-                is_reorder=is_reorder,
-                order_type=order_type,
-                account_number=account_number
-            )
-        except Exception as pe:
-            print(f"Non-fatal printer error: {pe}")
+                printer.print_ticket(
+                    target="kitchen",
+                    table_num=table_num,
+                    waiter_name=waiter_name,
+                    guests=g_count,
+                    order_id=oid,
+                    items=items_copy,
+                    is_reorder=is_reord,
+                    order_type=order_type,
+                    account_number=account_number
+                )
+            except Exception as pe:
+                print(f"Non-fatal async printer error (Order #{oid}): {pe}")
+
+        threading.Thread(
+            target=_bg_print_kitchen,
+            args=(target_order_id, req.table_id, req.guests, list(items_dict), req.order_id is not None),
+            daemon=True,
+        ).start()
 
         with _order_dedup_lock:
             done_ts = time.time()
@@ -738,6 +747,13 @@ def post_order(
             _order_signature_cache[sig_key] = {"ts": done_ts, "response": res}
 
         return res
+    except ValueError as ve:
+        with _order_dedup_lock:
+            if idem_key and _order_idempotency_cache.get(idem_key, {}).get("response") is None:
+                _order_idempotency_cache.pop(idem_key, None)
+            if _order_signature_cache.get(sig_key, {}).get("response") is None:
+                _order_signature_cache.pop(sig_key, None)
+        raise HTTPException(status_code=409, detail=str(ve))
     except Exception as e:
         with _order_dedup_lock:
             if idem_key and _order_idempotency_cache.get(idem_key, {}).get("response") is None:

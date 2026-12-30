@@ -1727,6 +1727,20 @@ def add_items_to_order(order_id: int, new_items: List[Dict[str, Any]]):
     """Appends new items to an existing order in OrderTransactions and updates OrderHeaders totals."""
     conn = get_connection()
     tax_rate = get_tax_rate()
+
+    # Verificar que la cuenta siga abierta (OrderStatus = '1') para no duplicar/agregar platos a cuentas ya cerradas o pagadas
+    rs_chk = win32com.client.Dispatch("ADODB.Recordset")
+    rs_chk.Open(f"SELECT OrderStatus FROM OrderHeaders WHERE OrderID = {int(order_id)}", conn)
+    if rs_chk.EOF:
+        rs_chk.Close()
+        conn.Close()
+        raise ValueError(f"La orden #{order_id} no existe.")
+    st_val = str(rs_chk.Fields("OrderStatus").Value or "").strip()
+    rs_chk.Close()
+    if st_val != "1":
+        conn.Close()
+        raise ValueError(f"La orden #{order_id} ya fue cerrada o pagada. No se pueden agregar ítems.")
+
     conn.BeginTrans()
     try:
         rs_tx = win32com.client.Dispatch("ADODB.Recordset")

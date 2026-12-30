@@ -46,6 +46,9 @@ const app = {
   mobileOrderTab: "menu", // "menu" | "ticket" | "actions"
   fontSizeMode: "normal", // "normal" | "large" | "xlarge"
   deviceReceiptPrinter: "", // "" = predeterminada del servidor
+  draftOrderKey: null,      // Clave estable de idempotencia por borrador de comanda
+  draftCreatedAt: 0,        // Marca de tiempo del borrador actual (evita envíos zombi horas después)
+  _isSubmittingOrder: false,
   
   init() {
     this.mobileMode = (localStorage.getItem('aldelo_mobile_mode') === '1');
@@ -57,6 +60,38 @@ const app = {
     setInterval(() => this.updateClock(), 1000);
     this.checkNetworkInfo();
     this.setupKeyboard();
+
+    // Si la tablet se desbloquea tras >25 min con un borrador viejo en pantalla, limpiarlo para evitar duplicados fantasma
+    document.addEventListener('visibilitychange', () => {
+      if (document.visibilityState === 'visible' && this.draftCreatedAt > 0) {
+        const ageMs = Date.now() - this.draftCreatedAt;
+        if (ageMs > 25 * 60 * 1000) {
+          this.resetDraftOrder();
+          this.orderItems = [];
+          this.currentOrderId = null;
+          this.currentWaiter = null;
+          this.showScreen('screen-home');
+          this.showToast('Sesión anterior expirada por inactividad', true);
+        }
+      }
+    });
+  },
+
+  ensureDraftOrderKey() {
+    if (!this.draftOrderKey) {
+      if (window.crypto && typeof window.crypto.randomUUID === 'function') {
+        this.draftOrderKey = window.crypto.randomUUID();
+      } else {
+        this.draftOrderKey = 'ord-' + Date.now().toString(36) + '-' + Math.random().toString(36).slice(2, 10);
+      }
+      this.draftCreatedAt = Date.now();
+    }
+    return this.draftOrderKey;
+  },
+
+  resetDraftOrder() {
+    this.draftOrderKey = null;
+    this.draftCreatedAt = 0;
   },
 
   getPrintCheckQuery() {
@@ -414,6 +449,7 @@ const app = {
       this.selectedTable = null;
       this.currentOrderId = null;
       this.orderItems = [];
+      this.resetDraftOrder();
       const disp = document.getElementById('pin-display');
       if (disp) disp.textContent = "";
     }
@@ -1324,6 +1360,7 @@ const app = {
       this.customerName = order.customer_name || "";
       this.orderDiscount = null;
       this.cashDiscountAmount = 0;
+      this.resetDraftOrder();
       this.orderItems = (order.items || []).map(it => ({ ...it, is_existing: true }));
 
       // Update header elements matching Aldelo Foto 2
@@ -2294,6 +2331,7 @@ const app = {
   },
 
   pushOrderItem(item, modifiers) {
+    this.ensureDraftOrderKey();
     const qty = this.pendingQuantity || 1;
     this.orderItems.push({
       item_id: item.id,
@@ -4074,14 +4112,32 @@ const app = {
 
   // --- SUBMIT TO KITCHEN / LISTO & CADENA ---
   async submitOrderToKitchen(isChain = false) {
+    if (this._isSubmittingOrder) return;
+
     if (this.orderItems.length === 0) {
       this.showToast("Comanda vacía: agregue platos", true);
       return;
     }
 
+    // Protección contra borradores zombi (ej. tablet bloqueada por horas y tocada más tarde)
+    if (this.draftCreatedAt > 0 && (Date.now() - this.draftCreatedAt) > 25 * 60 * 1000) {
+      this.resetDraftOrder();
+      this.orderItems = [];
+      this.currentOrderId = null;
+      this.currentWaiter = null;
+      this.showScreen('screen-home');
+      this.showToast("Este borrador tenía más de 25 min y fue descartado para evitar duplicados.", true);
+      return;
+    }
+
+    this._isSubmittingOrder = true;
     const btn = document.getElementById('btn-submit-order');
-    btn.disabled = true;
-    btn.textContent = "Enviando...";
+    if (btn) {
+      btn.disabled = true;
+      btn.textContent = "Enviando...";
+    }
+
+    const idemKey = this.ensureDraftOrderKey();
 
     try {
       if (this.currentOrderId) {
@@ -4098,15 +4154,19 @@ const app = {
 
           const res = await fetch('/api/orders', {
             method: 'POST',
-            headers: { 'Content-Type': 'application/json' },
+            headers: {
+              'Content-Type': 'application/json',
+              'X-Idempotency-Key': idemKey
+            },
             body: JSON.stringify(payload)
           });
 
           if (!res.ok) {
-            const err = await res.json();
+            const err = await res.json().catch(() => ({}));
             throw new Error(err.detail || "Error al actualizar la orden");
           }
 
+          this.resetDraftOrder();
           if (isChain) {
             this.showToast("¡Platos adicionales enviados a cocina!");
             await this.openExistingOrder(this.currentOrderId);
@@ -4118,6 +4178,7 @@ const app = {
             this.showScreen('screen-home');
           }
         } else {
+          this.resetDraftOrder();
           this.showToast(`Orden #${this.currentOrderId} guardada`);
           this.orderItems = [];
           this.currentOrderId = null;
@@ -4125,27 +4186,36 @@ const app = {
           this.showScreen('screen-home');
         }
       } else {
-        // Nueva orden desde cero
+        // Nueva orden desde cero (filtrar ítems cancelados)
+        const activeNewItems = this.orderItems.filter(it => !it.cancelled);
+        if (activeNewItems.length === 0) {
+          this.showToast("Comanda vacía: agregue platos", true);
+          return;
+        }
         const payload = {
           table_id: this.selectedTable.id,
           employee_id: this.currentWaiter ? this.currentWaiter.id : 5,
           guests: this.guestCount,
           customer_name: this.customerName || null,
-          items: this.orderItems
+          items: activeNewItems
         };
 
         const res = await fetch('/api/orders', {
           method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
+          headers: {
+            'Content-Type': 'application/json',
+            'X-Idempotency-Key': idemKey
+          },
           body: JSON.stringify(payload)
         });
 
         if (!res.ok) {
-          const err = await res.json();
+          const err = await res.json().catch(() => ({}));
           throw new Error(err.detail || "Error al enviar la comanda");
         }
 
         const result = await res.json();
+        this.resetDraftOrder();
 
         if (isChain) {
           this.showToast(`¡Comanda #${result.order_id} enviada a cocina! Continúe agregando platos.`);
@@ -4159,10 +4229,16 @@ const app = {
         }
       }
     } catch (e) {
-      this.showToast(e.message, true);
+      const msg = (e && e.name === 'AbortError')
+        ? 'Señal lenta: toque Listo nuevamente (protegido contra duplicados)'
+        : (e.message || 'Error de conexión al enviar la comanda');
+      this.showToast(msg, true);
     } finally {
-      btn.disabled = false;
-      btn.textContent = "Listo";
+      this._isSubmittingOrder = false;
+      if (btn) {
+        btn.disabled = false;
+        btn.textContent = "Listo";
+      }
     }
   },
 
