@@ -2304,10 +2304,11 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
     try:
         rs_h = win32com.client.Dispatch("ADODB.Recordset")
         rs_h.Open(f"""
-        SELECT oh.*, dt.DineInTableText, ef.FirstName, ef.LastName
-        FROM ((OrderHeaders oh
+        SELECT oh.*, dt.DineInTableText, ef.FirstName, ef.LastName, s.SurchargeText
+        FROM (((OrderHeaders oh
         LEFT JOIN DineInTables dt ON oh.DineInTableID = dt.DineInTableID)
         LEFT JOIN EmployeeFiles ef ON oh.EmployeeID = ef.EmployeeID)
+        LEFT JOIN Surcharges s ON oh.SurchargeID = s.SurchargeID)
         WHERE oh.OrderID = {int(order_id)}
         """, conn)
 
@@ -2358,6 +2359,13 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
         gratuity_pct = _opt_float("GratuityPercent")
         cash_gratuity = _opt_float("CashGratuity")
         surcharge_amt = round(_opt_float("SurchargeAmountUsed"), 2)
+        surcharge_name = ""
+        try:
+            raw_sn = rs_h.Fields("SurchargeText").Value
+            if raw_sn and str(raw_sn).strip():
+                surcharge_name = str(raw_sn).strip()
+        except Exception:
+            pass
         discount_used = round(_opt_float("DiscountAmountUsed"), 2)
         cash_discount = round(_opt_float("CashDiscountAmount"), 2)
         discount_id = None
@@ -2373,7 +2381,14 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
             pass
         guests_val = int(rs_h.Fields("GuestNumber").Value or 1)
 
-        if gratuity_pct == 0.0 and cash_gratuity == 0.0 and otype_raw == "1":
+        # En Aldelo, cuando la orden usa Surcharge (ej. '10% SERVICIO'), OrderHeaders.SubTotal ya incluye
+        # SurchargeAmountUsed (ej. 80.60 + 8.06 = 88.66) y AmountDue = SubTotal + IVA.
+        # Restar surcharge_amt al subtotal visual para que coincida 100% con el ticket original de Aldelo.
+        display_subtot = round(subtot, 2)
+        if surcharge_amt > 0 and abs(round(subtot + tax_amt, 2) - round(tot, 2)) <= 0.05 and subtot >= surcharge_amt:
+            display_subtot = round(subtot - surcharge_amt, 2)
+
+        if surcharge_amt == 0.0 and gratuity_pct == 0.0 and cash_gratuity == 0.0 and otype_raw == "1":
             try:
                 st_cfg = get_store_settings()
                 ag_pct = float(st_cfg.get("auto_gratuity_percent", 0.0) or 0.0)
@@ -2383,7 +2398,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
             except Exception:
                 pass
 
-        service_charge = round(cash_gratuity + (subtot * (gratuity_pct / 100.0)), 2)
+        service_charge = round(cash_gratuity + (display_subtot * (gratuity_pct / 100.0)), 2)
         total_with_service = round(tot + service_charge, 2)
 
         st_id = get_station_id()
@@ -2430,7 +2445,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
             "customer_name": str(rs_h.Fields("SpecificCustomerName").Value or "").strip(),
             "guests": guests_val,
             "tax_rate": tax_rate,
-            "subtotal": round(subtot, 2),
+            "subtotal": display_subtot,
             "discount_id": discount_id,
             "discount_amount": round(discount_amount, 2),
             "discount_basis": discount_basis,
@@ -2440,6 +2455,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
             "gratuity_percent": gratuity_pct,
             "service_charge": service_charge,
             "surcharge": surcharge_amt,
+            "surcharge_name": surcharge_name or "10% SERVICIO",
             "total": total_with_service,
             "items": []
         }
