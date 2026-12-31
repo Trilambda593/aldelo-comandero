@@ -301,6 +301,23 @@ class TestRuntimeLogicWithMocks(unittest.TestCase):
         self.assertNotIn("Recargo:", txt)
         self.assertIn("16.88", txt)
 
+        # Escenario consolidación: dos '1 COPA SANGRIA 5.04' deben agruparse en '2 COPA SANGRIA 10.08'
+        dup_order = {
+            "order_id": 3509, "station_id": 8, "table_text": "3", "waiter_name": "BYRON",
+            "guests": 2, "order_datetime": "31/12/2026 11:53 a. m.", "order_type": "Mesas",
+            "subtotal": 80.60, "discount_used": 0.0, "cash_discount": 0.0,
+            "tax": 12.09, "tax_rate": 15.0, "surcharge": 8.06, "surcharge_name": "10% SERVICIO",
+            "service_charge": 0.0, "gratuity_percent": 0.0, "total": 100.75,
+            "items": [
+                {"item_id": 10, "name": "COPA SANGRIA", "quantity": 1, "unit_price": 5.04, "total": 5.04, "discount_used": 0.0, "cancelled": False, "modifiers": []},
+                {"item_id": 10, "name": "COPA SANGRIA", "quantity": 1, "unit_price": 5.04, "total": 5.04, "discount_used": 0.0, "cancelled": False, "modifiers": []},
+            ],
+        }
+        txt_dup = _render(dup_order)
+        self.assertEqual(txt_dup.count("COPA SANGRIA"), 1)
+        self.assertIn("2 COPA SANGRIA", txt_dup)
+        self.assertIn("10.08", txt_dup)
+
     def test_virtual_printer_has_index_lock(self):
         vp_src = _read("backend/virtual_printer.py")
         self.assertIn("_index_lock", vp_src)

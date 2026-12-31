@@ -786,18 +786,46 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
     buf.extend(BOLD_OFF)
     buf.extend(_enc("-" * WIDTH + "\n"))
     
+    # Consolidar ítems idénticos igual que Aldelo POS (ej. dos '1 COPA SANGRIA 5.04' -> '2 COPA SANGRIA 10.08')
+    # Solo agrupa si coinciden producto, precio unitario, modificadores y si tiene/no tiene descuento por ítem.
+    grouped_items: List[Dict[str, Any]] = []
+    group_index: Dict[tuple, int] = {}
     for it in order.get("items", []):
         if it.get("cancelled"):
             continue
         qty_f = float(it.get("quantity", 1))
-        qty_str = _fmt_qty(qty_f)
         name = (it.get("receipt_name") or it.get("name") or "").strip()
+        uprice = round(float(it.get("unit_price", 0.0) or 0.0), 2)
         it_disc = float(it.get("discount_used", 0.0) or 0.0)
-        raw_total = float(it.get("total", float(it.get("unit_price", 0.0)) * qty_f))
-        if it_disc > 0 and it.get("gross_total") is not None:
-            price = float(it["gross_total"])
+        raw_total = float(it.get("total", uprice * qty_f))
+        gross_val = float(it["gross_total"]) if (it_disc > 0 and it.get("gross_total") is not None) else raw_total
+        mods = it.get("modifiers", []) or []
+        mods_sig = tuple(
+            ((m.get("receipt_name") or m.get("name") or "").strip().upper(), round(float(m.get("cost", 0.0) or 0.0), 2))
+            for m in mods
+        )
+        key = (it.get("item_id"), name.upper(), uprice, mods_sig, it_disc > 0)
+        if key in group_index:
+            g = grouped_items[group_index[key]]
+            g["quantity"] = round(g["quantity"] + qty_f, 4)
+            g["price"] = round(g["price"] + gross_val, 2)
+            g["discount_used"] = round(g["discount_used"] + it_disc, 2)
         else:
-            price = raw_total
+            group_index[key] = len(grouped_items)
+            grouped_items.append({
+                "name": name,
+                "quantity": qty_f,
+                "price": round(gross_val, 2),
+                "discount_used": round(it_disc, 2),
+                "modifiers": mods,
+            })
+
+    for g in grouped_items:
+        qty_f = g["quantity"]
+        qty_str = _fmt_qty(qty_f)
+        name = g["name"]
+        it_disc = g["discount_used"]
+        price = g["price"]
 
         qty_s = f"{qty_str:>4} "  # 5 chars
         pr_s = f"{price:>8.2f}" # 8 chars
@@ -808,7 +836,7 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
             buf.extend(_enc(f"     {name[27:54]}\n"))
 
         # Modificadores
-        for m in it.get("modifiers", []):
+        for m in g["modifiers"]:
             m_name = (m.get("receipt_name") or m.get("name") or "").strip()
             m_cost = float(m.get("cost", 0.0))
             if m_cost > 0:
