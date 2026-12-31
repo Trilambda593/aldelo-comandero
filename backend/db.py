@@ -64,7 +64,7 @@ def _recalculate_order_totals(conn, order_id: int, extra_guests: int = 0) -> Dic
     try:
         rs_sum = win32com.client.Dispatch("ADODB.Recordset")
         rs_sum.Open(
-            f"SELECT ExtendedPrice, DiscountAmountUsed FROM OrderTransactions "
+            f"SELECT MenuItemUnitPrice, Quantity, ExtendedPrice, DiscountAmountUsed FROM OrderTransactions "
             f"WHERE OrderID = {int(order_id)} "
             f"AND (TransactionStatus IS NULL OR (TransactionStatus <> '2' AND TransactionStatus <> '3'))",
             conn
@@ -73,7 +73,14 @@ def _recalculate_order_totals(conn, order_id: int, extra_guests: int = 0) -> Dic
         while not rs_sum.EOF:
             ep = float(rs_sum.Fields("ExtendedPrice").Value or 0.0)
             du = float(rs_sum.Fields("DiscountAmountUsed").Value or 0.0)
-            items_subtotal += max(0.0, ep - du)
+            uprice = float(rs_sum.Fields("MenuItemUnitPrice").Value or 0.0)
+            qty = float(rs_sum.Fields("Quantity").Value or 1.0)
+            base_gross = round(uprice * qty, 2)
+            # Si Aldelo ya guardó ExtendedPrice neto (ej. 50% o 100% descuento por ítem), no restar du dos veces
+            if du > 0 and ep <= base_gross - du + 0.05:
+                items_subtotal += max(0.0, ep)
+            else:
+                items_subtotal += max(0.0, ep - du)
             rs_sum.MoveNext()
     finally:
         _safe_close(rs_sum)
@@ -2543,6 +2550,8 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
             rs_m = None
 
         for tx in raw_txs:
+            mods_unit_cost = sum(float(m.get("cost", 0.0) or 0.0) for m in tx["mods"])
+            gross_line = round((tx["unit_price"] + mods_unit_cost) * tx["quantity"], 2)
             order_data["items"].append({
                 "tx_id": tx["tx_id"],
                 "item_id": tx["item_id"],
@@ -2551,6 +2560,7 @@ def get_order_details(order_id: int) -> Optional[Dict[str, Any]]:
                 "chit_name": tx["chit_name"],
                 "unit_price": tx["unit_price"],
                 "quantity": tx["quantity"],
+                "gross_total": gross_line,
                 "total": tx["total"],
                 "discount_used": tx["discount_used"],
                 "cancelled": tx["cancelled"],

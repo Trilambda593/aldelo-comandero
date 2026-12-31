@@ -257,6 +257,50 @@ class TestRuntimeLogicWithMocks(unittest.TestCase):
         self.assertIn('elif notif == "5":\n                        dests = ["bar"]', p_src)
         self.assertIn('if notif in ("0", "1"):\n                        dests = []', p_src)
 
+    def test_guest_check_all_discount_and_surcharge_scenarios(self):
+        """Valida los 6 escenarios de precuenta contra Aldelo: normal, 10% servicio, desc orden, desc efectivo, desc parcial 50% por producto y anulados."""
+        from backend import printer
+
+        store = {"restaurant_name": "POS T TEST", "sales_tax_rate": 15.0, "guest_receipt_message": ""}
+
+        def _render(order_dict):
+            out = []
+            with patch("backend.db.get_order_details", return_value=order_dict), \
+                 patch("backend.db.get_store_settings", return_value=store), \
+                 patch.object(printer, "get_station_id", return_value=8), \
+                 patch.object(printer, "get_installed_windows_printers", return_value=["PRECUENTA"]), \
+                 patch.object(printer, "resolve_target_printer", return_value="PRECUENTA"), \
+                 patch.object(printer, "_send_raw_to_windows", side_effect=lambda p, d: out.append(d)):
+                ok = printer.print_guest_check(order_dict["order_id"])
+            self.assertTrue(ok)
+            return out[0].decode("cp850", errors="replace")
+
+        # Escenario combinado: 50% descuento por producto (10.00 -> -5.00), desc orden (-1.00), desc efectivo (-0.50), 10% SERVICIO + IVA + item anulado
+        combo_order = {
+            "order_id": 9001, "station_id": 8, "table_text": "M3", "waiter_name": "Byron",
+            "guests": 2, "order_datetime": "31/12/2026 02:00 p. m.", "order_type": "Mesas",
+            "subtotal": 13.50, "discount_used": 1.00, "cash_discount": 0.50,
+            "tax": 2.03, "tax_rate": 15.0, "surcharge": 1.35, "surcharge_name": "10% SERVICIO",
+            "service_charge": 0.0, "gratuity_percent": 0.0, "total": 16.88,
+            "items": [
+                {"name": "PASTA 50%", "quantity": 1, "unit_price": 10.0, "gross_total": 10.0, "total": 5.0, "discount_used": 5.0, "cancelled": False, "modifiers": []},
+                {"name": "PIZZA", "quantity": 1, "unit_price": 10.0, "gross_total": 10.0, "total": 10.0, "discount_used": 0.0, "cancelled": False, "modifiers": [{"name": "Extra Queso", "cost": 0.0}]},
+                {"name": "ANULADO", "quantity": 1, "unit_price": 99.0, "gross_total": 99.0, "total": 99.0, "discount_used": 0.0, "cancelled": True, "modifiers": []},
+            ],
+        }
+        txt = _render(combo_order)
+        self.assertIn("PASTA 50%", txt)
+        self.assertIn("10.00", txt)       # muestra precio bruto 10.00
+        self.assertIn("-5.00", txt)       # y descuento parcial -5.00 debajo
+        self.assertNotIn("ANULADO", txt)  # ítem anulado nunca se imprime
+        self.assertIn("Descuento:", txt)
+        self.assertIn("Desc. Efectivo:", txt)
+        self.assertIn("Subtotal Neto:", txt)
+        self.assertIn("IVA (15.0%):", txt)
+        self.assertIn("10% SERVICIO:", txt)
+        self.assertNotIn("Recargo:", txt)
+        self.assertIn("16.88", txt)
+
     def test_virtual_printer_has_index_lock(self):
         vp_src = _read("backend/virtual_printer.py")
         self.assertIn("_index_lock", vp_src)

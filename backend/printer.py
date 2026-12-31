@@ -792,7 +792,12 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
         qty_f = float(it.get("quantity", 1))
         qty_str = _fmt_qty(qty_f)
         name = (it.get("receipt_name") or it.get("name") or "").strip()
-        price = float(it.get("total", float(it.get("unit_price", 0.0)) * qty_f))
+        it_disc = float(it.get("discount_used", 0.0) or 0.0)
+        raw_total = float(it.get("total", float(it.get("unit_price", 0.0)) * qty_f))
+        if it_disc > 0 and it.get("gross_total") is not None:
+            price = float(it["gross_total"])
+        else:
+            price = raw_total
 
         qty_s = f"{qty_str:>4} "  # 5 chars
         pr_s = f"{price:>8.2f}" # 8 chars
@@ -814,7 +819,6 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
                 buf.extend(_enc(f"     - {m_name}\n"))
 
         # Descuento por artículo (si aplica)
-        it_disc = float(it.get("discount_used", 0.0) or 0.0)
         if it_disc > 0:
             disc_s = f"{-it_disc:>8.2f}"
             buf.extend(_enc(f"     - {'Descuento':<24}{disc_s}\n"))
