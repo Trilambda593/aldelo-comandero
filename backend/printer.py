@@ -733,12 +733,12 @@ def print_guest_check(order_id: int, printer_name: Optional[str] = None) -> bool
     buf.extend(_enc(f"{rest_name}\n"))
     buf.extend(NORMAL_SIZE + BOLD_OFF)
 
-    p_addr = store.get("premise_address")
+    p_addr = (store.get("premise_address") or "").strip()
     if p_addr:
         buf.extend(_enc(f"{p_addr}\n"))
 
-    m_addr = store.get("mailing_address")
-    if m_addr:
+    m_addr = (store.get("mailing_address") or "").strip()
+    if m_addr and m_addr.lower() != p_addr.lower():
         buf.extend(_enc(f"{m_addr}\n"))
 
     phone = store.get("phone_number")
