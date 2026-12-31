@@ -448,26 +448,28 @@ def _get_items_print_routing(items: List[Dict[str, Any]]) -> Dict[str, List[Dict
                 except Exception:
                     pass
 
-                # If explicit PrintToKitchen/Bar booleans are all False, use Aldelo's MenuItemNotification code
+                # If explicit PrintToKitchen/Bar booleans are all False, use Aldelo's official MenuItemNotification code:
+                # 1 = None (No imprimir), 2 = Kitchen 1 (Cocina/Caliente), 3 = Kitchen 2 (Zona Fría/Postres),
+                # 4 = Kitchen 1 & 2, 5 = Bar, 6 = Kitchen 1 & Bar, 7 = Kitchen 2 & Bar, 8 = Kitchen 1, 2 & Bar
                 if not dests:
                     notif = str(rs.Fields("MenuItemNotification").Value or "").strip()
                     is_bar = bool(rs.Fields("Bar").Value)
-                    if notif == "1":
-                        dests = ["kitchen_1"]
+                    if notif in ("0", "1"):
+                        dests = []  # No imprimir (None / grupos popup)
                     elif notif == "2":
-                        dests = ["kitchen_2"]
+                        dests = ["kitchen_1"]
                     elif notif == "3":
-                        dests = ["kitchen_1", "kitchen_2"]
+                        dests = ["kitchen_2"]
                     elif notif == "4":
-                        dests = ["kitchen_1", "bar"]
+                        dests = ["kitchen_1", "kitchen_2"]
                     elif notif == "5":
                         dests = ["bar"]
                     elif notif == "6":
-                        dests = ["kitchen_2", "bar"]
+                        dests = ["kitchen_1", "bar"]
                     elif notif == "7":
+                        dests = ["kitchen_2", "bar"]
+                    elif notif == "8":
                         dests = ["kitchen_1", "kitchen_2", "bar"]
-                    elif notif == "0":
-                        dests = []  # Do not print
                     else:
                         dests = ["bar"] if is_bar else ["kitchen_1"]
 

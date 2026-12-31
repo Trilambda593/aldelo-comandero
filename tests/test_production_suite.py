@@ -249,6 +249,14 @@ class TestRuntimeLogicWithMocks(unittest.TestCase):
         self.assertFalse(res_fail)
         self.assertEqual(calls, ["EPSON CAJA"])
 
+    def test_aldelo_menuitem_notification_official_mapping(self):
+        """Verifica que MenuItemNotification siga el enum oficial de Aldelo (2=Kitchen1, 3=Kitchen2, 5=Bar, 1=None)."""
+        p_src = _read("backend/printer.py")
+        self.assertIn('elif notif == "2":\n                        dests = ["kitchen_1"]', p_src)
+        self.assertIn('elif notif == "3":\n                        dests = ["kitchen_2"]', p_src)
+        self.assertIn('elif notif == "5":\n                        dests = ["bar"]', p_src)
+        self.assertIn('if notif in ("0", "1"):\n                        dests = []', p_src)
+
     def test_virtual_printer_has_index_lock(self):
         vp_src = _read("backend/virtual_printer.py")
         self.assertIn("_index_lock", vp_src)
